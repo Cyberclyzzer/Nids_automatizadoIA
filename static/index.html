@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="NIDS — Sistema de Detección de Intrusiones de Red basado en Machine Learning para redes domésticas e IoT. Monitoreo en tiempo real." />
+
+    <title>NIDS — Network Intrusion Detection System</title>
+
+    <!-- Tailwind CSS v3 CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        nids: {
+                            bg: '#0a0e1a',
+                            surface: '#111827',
+                            card: '#1a2235',
+                            border: '#1e2d4a',
+                            accent: '#3b82f6',
+                            'accent-glow': '#2563eb',
+                            success: '#10b981',
+                            warning: '#f59e0b',
+                            danger: '#ef4444',
+                            critical: '#dc2626',
+                            muted: '#6b7280',
+                            text: '#e5e7eb',
+                            'text-bright': '#f9fafb',
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'Fira Code', 'monospace'],
+                    },
+                    animation: {
+                        'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                        'slide-in': 'slideIn 0.4s ease-out',
+                        'fade-in': 'fadeIn 0.3s ease-out',
+                        'glow': 'glow 2s ease-in-out infinite alternate',
+                        'alert-flash': 'alertFlash 0.6s ease-out',
+                    },
+                    keyframes: {
+                        slideIn: {
+                            '0%': { transform: 'translateX(30px)', opacity: '0' },
+                            '100%': { transform: 'translateX(0)', opacity: '1' },
+                        },
+                        fadeIn: {
+                            '0%': { opacity: '0' },
+                            '100%': { opacity: '1' },
+                        },
+                        glow: {
+                            '0%': { boxShadow: '0 0 5px rgba(59, 130, 246, 0.3)' },
+                            '100%': { boxShadow: '0 0 20px rgba(59, 130, 246, 0.6)' },
+                        },
+                        alertFlash: {
+                            '0%': { backgroundColor: 'rgba(239, 68, 68, 0.3)' },
+                            '100%': { backgroundColor: 'transparent' },
+                        },
+                    },
+                }
+            }
+        }
+    </script>
+
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+    <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body class="bg-nids-bg text-nids-text font-sans min-h-screen">
+
+    <!-- ════════════════════════════════════════════════════════════ -->
+    <!-- HEADER                                                       -->
+    <!-- ════════════════════════════════════════════════════════════ -->
+    <header id="app-header" class="sticky top-0 z-50 backdrop-blur-xl bg-nids-bg/80 border-b border-nids-border">
+        <div class="max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between">
+            <!-- Logo & Title -->
+            <div class="flex items-center gap-3">
+                <div class="relative">
+                    <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-cyan-400 flex items-center justify-center shadow-lg shadow-blue-500/25">
+                        <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                        </svg>
+                    </div>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold text-nids-text-bright tracking-tight">NIDS</h1>
+                    <p class="text-xs text-nids-muted font-medium">Network Intrusion Detection System</p>
+                </div>
+            </div>
+
+            <!-- Status Indicators -->
+            <div class="flex items-center gap-4">
+                <!-- Sniffer Status -->
+                <div id="sniffer-status" class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-nids-card border border-nids-border">
+                    <div id="sniffer-dot" class="w-2 h-2 rounded-full bg-nids-muted transition-colors duration-300"></div>
+                    <span class="text-xs font-medium text-nids-muted" id="sniffer-label">Sniffer Inactivo</span>
+                </div>
+
+                <!-- Model Status -->
+                <div id="model-status" class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-nids-card border border-nids-border">
+                    <div id="model-dot" class="w-2 h-2 rounded-full bg-nids-muted transition-colors duration-300"></div>
+                    <span class="text-xs font-medium text-nids-muted" id="model-label">Modelo</span>
+                </div>
+
+                <!-- WS Status -->
+                <div id="ws-status" class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-nids-card border border-nids-border">
+                    <div id="ws-dot" class="w-2 h-2 rounded-full bg-nids-muted transition-colors duration-300"></div>
+                    <span class="text-xs font-medium text-nids-muted" id="ws-label">WebSocket</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- ════════════════════════════════════════════════════════════ -->
+    <!-- MAIN LAYOUT                                                  -->
+    <!-- ════════════════════════════════════════════════════════════ -->
+    <main class="max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+        <!-- ──── Stats Grid ──── -->
+        <section id="stats-section" class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
+            <div class="stat-card group" id="stat-packets">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-medium text-nids-muted uppercase tracking-wider">Paquetes</span>
+                    <svg class="w-4 h-4 text-blue-400 opacity-60 group-hover:opacity-100 transition-opacity" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                </div>
+                <p class="text-2xl font-bold text-nids-text-bright tabular-nums" id="stat-packets-value">0</p>
+            </div>
+
+            <div class="stat-card group" id="stat-flows">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-medium text-nids-muted uppercase tracking-wider">Flujos</span>
+                    <svg class="w-4 h-4 text-cyan-400 opacity-60 group-hover:opacity-100 transition-opacity" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                </div>
+                <p class="text-2xl font-bold text-nids-text-bright tabular-nums" id="stat-flows-value">0</p>
+            </div>
+
+            <div class="stat-card group" id="stat-alerts">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-medium text-nids-muted uppercase tracking-wider">Alertas</span>
+                    <svg class="w-4 h-4 text-amber-400 opacity-60 group-hover:opacity-100 transition-opacity" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z"/></svg>
+                </div>
+                <p class="text-2xl font-bold text-nids-text-bright tabular-nums" id="stat-alerts-value">0</p>
+            </div>
+
+            <div class="stat-card group" id="stat-active">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-medium text-nids-muted uppercase tracking-wider">Activos</span>
+                    <svg class="w-4 h-4 text-green-400 opacity-60 group-hover:opacity-100 transition-opacity" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5.636 18.364a9 9 0 010-12.728m12.728 0a9 9 0 010 12.728M9.172 15.172a4 4 0 010-5.656m5.656 0a4 4 0 010 5.656M12 12h.01"/></svg>
+                </div>
+                <p class="text-2xl font-bold text-nids-text-bright tabular-nums" id="stat-active-value">0</p>
+            </div>
+        </section>
+
+        <!-- ──── Controls Row ──── -->
+        <section id="controls-section" class="flex flex-wrap gap-3 mb-6">
+            <button id="btn-start-sniffer" onclick="NIDS.startSniffer()" class="control-btn bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white shadow-lg shadow-emerald-500/20">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/></svg>
+                Iniciar Captura
+            </button>
+
+            <button id="btn-stop-sniffer" onclick="NIDS.stopSniffer()" class="control-btn bg-gradient-to-r from-red-600 to-red-500 hover:from-red-500 hover:to-red-400 text-white shadow-lg shadow-red-500/20" disabled>
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 10a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z"/></svg>
+                Detener
+            </button>
+
+            <div class="flex-1"></div>
+
+            <!-- Port scan form -->
+            <div class="flex items-center gap-2">
+                <input id="scan-target-input" type="text" placeholder="IP para escanear (ej: 192.168.1.1)" class="scan-input" />
+                <button id="btn-scan-ports" onclick="NIDS.scanPorts()" class="control-btn bg-gradient-to-r from-violet-600 to-violet-500 hover:from-violet-500 hover:to-violet-400 text-white shadow-lg shadow-violet-500/20">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                    Escanear Puertos
+                </button>
+            </div>
+        </section>
+
+        <!-- ──── Main Content Grid ──── -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+            <!-- ──── Alert Feed (2 cols) ──── -->
+            <section id="alerts-section" class="lg:col-span-2">
+                <div class="glass-panel h-full flex flex-col">
+                    <div class="flex items-center justify-between px-5 py-4 border-b border-nids-border">
+                        <div class="flex items-center gap-2">
+                            <div class="w-2 h-2 rounded-full bg-red-500 animate-pulse-slow"></div>
+                            <h2 class="text-sm font-semibold text-nids-text-bright uppercase tracking-wider">Feed de Alertas en Tiempo Real</h2>
+                        </div>
+                        <button id="btn-clear-alerts" onclick="NIDS.clearAlerts()" class="text-xs text-nids-muted hover:text-nids-text transition-colors px-2 py-1 rounded hover:bg-nids-card">
+                            Limpiar
+                        </button>
+                    </div>
+
+                    <div id="alert-feed" class="flex-1 overflow-y-auto p-4 space-y-3 max-h-[520px] scrollbar-thin">
+                        <!-- Empty state -->
+                        <div id="alert-empty-state" class="flex flex-col items-center justify-center h-64 text-nids-muted">
+                            <svg class="w-16 h-16 mb-4 opacity-30" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+                            <p class="text-sm font-medium">Sin alertas activas</p>
+                            <p class="text-xs mt-1">Inicia el sniffer para monitorear la red</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ──── Sidebar (1 col) ──── -->
+            <aside id="sidebar-section" class="space-y-6">
+
+                <!-- Severity Breakdown -->
+                <div class="glass-panel p-5">
+                    <h3 class="text-xs font-semibold text-nids-muted uppercase tracking-wider mb-4">Alertas por Severidad</h3>
+                    <div class="space-y-3">
+                        <div class="severity-bar" id="severity-critical">
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="text-xs font-medium flex items-center gap-1.5">
+                                    <span class="w-2 h-2 rounded-full bg-red-600"></span> Crítica
+                                </span>
+                                <span class="text-xs font-bold tabular-nums" id="sev-critical-count">0</span>
+                            </div>
+                            <div class="w-full bg-nids-bg rounded-full h-1.5">
+                                <div class="bg-gradient-to-r from-red-600 to-red-500 h-1.5 rounded-full transition-all duration-500" id="sev-critical-bar" style="width: 0%"></div>
+                            </div>
+                        </div>
+                        <div class="severity-bar" id="severity-high">
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="text-xs font-medium flex items-center gap-1.5">
+                                    <span class="w-2 h-2 rounded-full bg-orange-500"></span> Alta
+                                </span>
+                                <span class="text-xs font-bold tabular-nums" id="sev-high-count">0</span>
+                            </div>
+                            <div class="w-full bg-nids-bg rounded-full h-1.5">
+                                <div class="bg-gradient-to-r from-orange-500 to-amber-500 h-1.5 rounded-full transition-all duration-500" id="sev-high-bar" style="width: 0%"></div>
+                            </div>
+                        </div>
+                        <div class="severity-bar" id="severity-medium">
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="text-xs font-medium flex items-center gap-1.5">
+                                    <span class="w-2 h-2 rounded-full bg-yellow-500"></span> Media
+                                </span>
+                                <span class="text-xs font-bold tabular-nums" id="sev-medium-count">0</span>
+                            </div>
+                            <div class="w-full bg-nids-bg rounded-full h-1.5">
+                                <div class="bg-gradient-to-r from-yellow-500 to-yellow-400 h-1.5 rounded-full transition-all duration-500" id="sev-medium-bar" style="width: 0%"></div>
+                            </div>
+                        </div>
+                        <div class="severity-bar" id="severity-low">
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="text-xs font-medium flex items-center gap-1.5">
+                                    <span class="w-2 h-2 rounded-full bg-blue-500"></span> Baja
+                                </span>
+                                <span class="text-xs font-bold tabular-nums" id="sev-low-count">0</span>
+                            </div>
+                            <div class="w-full bg-nids-bg rounded-full h-1.5">
+                                <div class="bg-gradient-to-r from-blue-500 to-blue-400 h-1.5 rounded-full transition-all duration-500" id="sev-low-bar" style="width: 0%"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Top Suspicious IPs -->
+                <div class="glass-panel p-5">
+                    <h3 class="text-xs font-semibold text-nids-muted uppercase tracking-wider mb-4">Top IPs Sospechosas</h3>
+                    <div id="top-ips-list" class="space-y-2">
+                        <p class="text-xs text-nids-muted italic">Sin datos aún</p>
+                    </div>
+                </div>
+
+                <!-- Port Scan Results -->
+                <div class="glass-panel p-5">
+                    <h3 class="text-xs font-semibold text-nids-muted uppercase tracking-wider mb-4">Auditoría de Puertos</h3>
+                    <div id="scan-results" class="space-y-2">
+                        <p class="text-xs text-nids-muted italic">Ingresa una IP y presiona "Escanear Puertos"</p>
+                    </div>
+                </div>
+            </aside>
+        </div>
+    </main>
+
+    <!-- ════════════════════════════════════════════════════════════ -->
+    <!-- TOAST CONTAINER                                              -->
+    <!-- ════════════════════════════════════════════════════════════ -->
+    <div id="toast-container" class="fixed bottom-6 right-6 z-50 space-y-3 max-w-sm"></div>
+
+    <script src="/static/app.js"></script>
+</body>
+</html>
