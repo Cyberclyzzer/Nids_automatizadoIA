@@ -1,27 +1,43 @@
 """
-sniffer.py — Motor de captura de paquetes y agregación de flujos de red.
+sniffer.py — Captura de tráfico de red con inferencia ML en tiempo real.
 
-Implementa un sniffer multiplataforma (Windows/Linux) con Scapy y un
-agregador Sliding Window que agrupa paquetes individuales en flujos
-bidireccionales (5-tuple) para alimentar al modelo ML.
+Utiliza Scapy para capturar paquetes, los agrupa en flujos por 5-tuple
+(IP origen, IP destino, puerto origen, puerto destino, protocolo),
+carga el modelo 'model_rf.joblib' y ejecuta predicción sobre cada flujo
+(0 = Normal, 1 = Amenaza/Botnet).
 
-Arquitectura:
-    Scapy AsyncSniffer → callback → FlowAggregator → Queue → Backend
+Los resultados se escriben en 'data/flow_alerts.json' para consumo del
+dashboard Streamlit.
 
-El agregador es thread-safe y no bloquea el hilo principal.
+Incluye modo simulación (--simulate) para generar flujos sintéticos
+sin necesidad de Scapy, Npcap ni permisos de administrador.
+
+Uso:
+    python capture.py                        # Captura real (admin + Npcap)
+    python capture.py --simulate             # Simulación sin privilegios
+    python capture.py --simulate -d 60       # Simulación por 60 segundos
+    python -m src.network.sniffer --simulate
 """
 
 from __future__ import annotations
 
-import sys
-import time
-import asyncio
+import argparse
+import json
 import logging
+import sys
 import threading
+import time
 from dataclasses import dataclass, field
-from typing import NamedTuple, Callable
-
+from datetime import datetime, timezone
 from pathlib import Path
+from typing import NamedTuple
+
+import joblib
+import numpy as np
+
+# ──────────────────────────────────────────────
+# Resolución de rutas
+# ──────────────────────────────────────────────
 
 _ROOT = Path(__file__).resolve().parents[2]
 if str(_ROOT) not in sys.path:
@@ -38,12 +54,7 @@ log = logging.getLogger(__name__)
 
 
 class FlowKey(NamedTuple):
-    """Clave única para identificar un flujo bidireccional.
-
-    Se normaliza ordenando IPs y puertos para que A→B y B→A
-    compartan la misma clave.
-    """
-
+    """Clave normalizada para identificar un flujo bidireccional (5-tuple)."""
     ip_lower: str
     ip_upper: str
     port_lower: int
@@ -52,14 +63,9 @@ class FlowKey(NamedTuple):
 
     @classmethod
     def from_packet_fields(
-        cls,
-        src_ip: str,
-        dst_ip: str,
-        src_port: int,
-        dst_port: int,
-        proto: int,
+        cls, src_ip: str, dst_ip: str, src_port: int, dst_port: int, proto: int,
     ) -> "FlowKey":
-        """Crea una FlowKey normalizada a partir de los campos de un paquete."""
+        """Crea una FlowKey normalizada — A→B y B→A comparten misma clave."""
         if src_ip < dst_ip or (src_ip == dst_ip and src_port <= dst_port):
             return cls(src_ip, dst_ip, src_port, dst_port, proto)
         return cls(dst_ip, src_ip, dst_port, src_port, proto)
@@ -67,17 +73,13 @@ class FlowKey(NamedTuple):
 
 @dataclass
 class FlowRecord:
-    """Registro acumulativo de un flujo de red bidireccional.
-
-    Almacena estadísticas agregadas que se convierten en el vector
-    de features para el modelo ML.
-    """
+    """Registro acumulativo de un flujo de red bidireccional."""
 
     src_ip: str
     dst_ip: str
     src_port: int
     dst_port: int
-    protocol: int
+    protocol: int  # 6=TCP, 17=UDP
     start_time: float = field(default_factory=time.time)
     last_seen: float = field(default_factory=time.time)
     orig_bytes: int = 0
@@ -88,21 +90,10 @@ class FlowRecord:
     @property
     def duration(self) -> float:
         """Duración del flujo en segundos."""
-        return max(self.last_seen - self.start_time, 0.0)
+        return max(self.last_seen - self.start_time, 0.001)
 
-    def update(
-        self,
-        pkt_len: int,
-        is_forward: bool,
-        timestamp: float,
-    ) -> None:
-        """Actualiza el flujo con datos de un nuevo paquete.
-
-        Args:
-            pkt_len: Tamaño del paquete en bytes.
-            is_forward: True si el paquete va en la dirección src→dst original.
-            timestamp: Marca de tiempo del paquete.
-        """
+    def update(self, pkt_len: int, is_forward: bool, timestamp: float) -> None:
+        """Actualiza el flujo con datos de un nuevo paquete."""
         self.last_seen = timestamp
         if is_forward:
             self.orig_bytes += pkt_len
@@ -112,37 +103,47 @@ class FlowRecord:
             self.resp_pkts += 1
 
     def to_feature_vector(self) -> list[float]:
-        """Convierte el flujo en un vector de features para el modelo ML.
+        """Convierte el flujo al vector de 10 features del modelo.
 
-        El orden debe coincidir con settings.ml.feature_columns:
-        [duration, orig_bytes, resp_bytes, orig_pkts,
-         orig_ip_bytes, resp_pkts, resp_ip_bytes]
+        Mapeo:
+            - proto_tcp/proto_udp: one-hot encoding del protocolo
+            - service_dns: 1 si puerto 53 involucrado
+            - service_http: 1 si puerto 80/443/8080 involucrado
+            - failed_logins: 0 (no detectable sin DPI)
         """
+        proto_tcp = 1.0 if self.protocol == 6 else 0.0
+        proto_udp = 1.0 if self.protocol == 17 else 0.0
+        ports = {self.src_port, self.dst_port}
+        service_dns = 1.0 if 53 in ports else 0.0
+        service_http = 1.0 if ports & {80, 443, 8080} else 0.0
+
         return [
             self.duration,
             float(self.orig_bytes),
             float(self.resp_bytes),
             float(self.orig_pkts),
-            float(self.orig_bytes),   # orig_ip_bytes ≈ orig_bytes (capa IP)
             float(self.resp_pkts),
-            float(self.resp_bytes),   # resp_ip_bytes ≈ resp_bytes (capa IP)
+            proto_tcp,
+            proto_udp,
+            service_dns,
+            service_http,
+            0.0,  # failed_logins
         ]
 
     def to_dict(self) -> dict:
-        """Serializa el flujo a diccionario para la API."""
+        """Serializa el flujo a diccionario."""
         return {
             "src_ip": self.src_ip,
             "dst_ip": self.dst_ip,
             "src_port": self.src_port,
             "dst_port": self.dst_port,
             "protocol": self.protocol,
+            "proto_name": "TCP" if self.protocol == 6 else ("UDP" if self.protocol == 17 else "OTHER"),
             "duration": round(self.duration, 3),
             "orig_bytes": self.orig_bytes,
             "resp_bytes": self.resp_bytes,
             "orig_pkts": self.orig_pkts,
             "resp_pkts": self.resp_pkts,
-            "start_time": self.start_time,
-            "last_seen": self.last_seen,
         }
 
 
@@ -152,13 +153,9 @@ class FlowRecord:
 
 
 class FlowAggregator:
-    """Agrupa paquetes individuales en flujos bidireccionales.
+    """Agrupa paquetes en flujos bidireccionales con ventana deslizante.
 
-    Utiliza una ventana deslizante basada en tiempo para determinar
-    cuándo un flujo se considera terminado (inactivo por más de
-    `flow_timeout` segundos).
-
-    Es thread-safe gracias a un Lock interno.
+    Thread-safe con Lock interno.
     """
 
     def __init__(self, flow_timeout: float | None = None) -> None:
@@ -168,56 +165,54 @@ class FlowAggregator:
         self._total_packets: int = 0
 
     @property
+    def total_packets(self) -> int:
+        return self._total_packets
+
+    @property
     def active_flow_count(self) -> int:
-        """Número de flujos activos actualmente."""
         with self._lock:
             return len(self._flows)
 
-    @property
-    def total_packets(self) -> int:
-        """Total de paquetes procesados desde el inicio."""
-        return self._total_packets
-
     def process_packet(self, packet) -> None:
-        """Procesa un paquete Scapy y actualiza o crea un flujo.
-
-        Extrae la 5-tuple (src_ip, dst_ip, src_port, dst_port, proto)
-        y actualiza el FlowRecord correspondiente.
-
-        Args:
-            packet: Paquete Scapy con capa IP.
-        """
+        """Procesa un paquete Scapy y actualiza o crea un flujo."""
         try:
-            # Importar aquí para evitar problemas de import circular
             from scapy.layers.inet import IP, TCP, UDP
+            from scapy.layers.l2 import Ether
+
+            # Si el paquete viene crudo (Raw) sin parsear como Ethernet/IP, decodificar
+            if not packet.haslayer(IP):
+                if hasattr(packet, "load") and isinstance(packet.load, (bytes, bytearray)):
+                    try:
+                        decoded = Ether(packet.load)
+                        if decoded.haslayer(IP):
+                            packet = decoded
+                    except Exception:
+                        pass
+                elif isinstance(packet, (bytes, bytearray)):
+                    try:
+                        decoded = Ether(packet)
+                        if decoded.haslayer(IP):
+                            packet = decoded
+                    except Exception:
+                        pass
 
             if not packet.haslayer(IP):
                 return
 
             ip_layer = packet[IP]
-            src_ip = ip_layer.src
-            dst_ip = ip_layer.dst
+            src_ip, dst_ip = ip_layer.src, ip_layer.dst
             proto = ip_layer.proto
             pkt_len = len(packet)
             timestamp = float(packet.time)
 
-            # Extraer puertos si TCP/UDP
-            src_port = 0
-            dst_port = 0
+            src_port = dst_port = 0
             if packet.haslayer(TCP):
-                src_port = packet[TCP].sport
-                dst_port = packet[TCP].dport
+                src_port, dst_port = packet[TCP].sport, packet[TCP].dport
             elif packet.haslayer(UDP):
-                src_port = packet[UDP].sport
-                dst_port = packet[UDP].dport
+                src_port, dst_port = packet[UDP].sport, packet[UDP].dport
 
-            # Crear clave normalizada
-            key = FlowKey.from_packet_fields(
-                src_ip, dst_ip, src_port, dst_port, proto
-            )
-
-            # Determinar dirección
-            is_forward = src_ip == key.ip_lower and src_port == key.port_lower
+            key = FlowKey.from_packet_fields(src_ip, dst_ip, src_port, dst_port, proto)
+            is_forward = (src_ip == key.ip_lower and src_port == key.port_lower)
 
             with self._lock:
                 self._total_packets += 1
@@ -225,13 +220,9 @@ class FlowAggregator:
                     self._flows[key].update(pkt_len, is_forward, timestamp)
                 else:
                     self._flows[key] = FlowRecord(
-                        src_ip=src_ip,
-                        dst_ip=dst_ip,
-                        src_port=src_port,
-                        dst_port=dst_port,
-                        protocol=proto,
-                        start_time=timestamp,
-                        last_seen=timestamp,
+                        src_ip=src_ip, dst_ip=dst_ip,
+                        src_port=src_port, dst_port=dst_port, protocol=proto,
+                        start_time=timestamp, last_seen=timestamp,
                         orig_bytes=pkt_len if is_forward else 0,
                         resp_bytes=0 if is_forward else pkt_len,
                         orig_pkts=1 if is_forward else 0,
@@ -240,299 +231,429 @@ class FlowAggregator:
         except Exception as e:
             log.debug("Error procesando paquete: %s", e)
 
-    def flush_expired(self, timeout: float | None = None) -> list[FlowRecord]:
-        """Recolecta flujos inactivos que excedieron el timeout.
-
-        Este método implementa la ventana deslizante: los flujos que no
-        han recibido un paquete en más de `timeout` segundos se consideran
-        terminados y se extraen del diccionario.
-
-        Args:
-            timeout: Segundos de inactividad. Por defecto usa flow_timeout.
-
-        Returns:
-            Lista de FlowRecords expirados, listos para inferencia.
-        """
-        timeout = timeout or self._flow_timeout
+    def flush_expired(self) -> list[FlowRecord]:
+        """Extrae flujos inactivos que excedieron el timeout."""
         now = time.time()
         expired: list[FlowRecord] = []
-
         with self._lock:
             expired_keys = [
-                key
-                for key, flow in self._flows.items()
-                if (now - flow.last_seen) > timeout
+                k for k, f in self._flows.items()
+                if (now - f.last_seen) > self._flow_timeout
             ]
             for key in expired_keys:
                 expired.append(self._flows.pop(key))
-
-        if expired:
-            log.debug(
-                "Flujos expirados: %d (activos restantes: %d)",
-                len(expired),
-                self.active_flow_count,
-            )
         return expired
 
     def flush_all(self) -> list[FlowRecord]:
-        """Extrae TODOS los flujos activos (usado al detener el sniffer)."""
+        """Extrae TODOS los flujos activos."""
         with self._lock:
             flows = list(self._flows.values())
             self._flows.clear()
-        log.info("Flush total: %d flujos extraídos", len(flows))
         return flows
 
 
 # ╔══════════════════════════════════════════════════════════════╗
-# ║  SNIFFER DE PAQUETES                                         ║
+# ║  MOTOR DE INFERENCIA ML                                      ║
 # ╚══════════════════════════════════════════════════════════════╝
 
 
-def _check_npcap_windows() -> bool:
-    """Verifica si Npcap está instalado en Windows.
+class MLPredictor:
+    """Carga el modelo Random Forest y ejecuta inferencia sobre flujos."""
 
-    Returns:
-        True si Npcap está disponible.
-    """
-    if not IS_WINDOWS:
-        return True
-    try:
-        from scapy.arch.windows import get_windows_if_list
+    def __init__(self, model_path: Path | None = None) -> None:
+        self.model = None
+        self.scaler = None
+        self.classes = {0: "Normal", 1: "Amenaza"}
+        self._loaded = False
+        self._load_model(model_path or settings.paths.trained_model)
 
-        ifaces = get_windows_if_list()
-        if not ifaces:
-            log.error(
-                "No se detectaron interfaces de red. "
-                "¿Está Npcap instalado? Descárgalo de: https://npcap.com/"
-            )
-            return False
-        log.info("Npcap detectado: %d interfaces disponibles", len(ifaces))
-        return True
-    except Exception as e:
-        log.error("Error verificando Npcap: %s", e)
-        return False
-
-
-def _get_default_interface() -> str | None:
-    """Detecta la interfaz de red por defecto del sistema.
-
-    En Windows usa get_windows_if_list(), en Linux usa conf.iface de Scapy.
-
-    Returns:
-        Nombre de la interfaz o None si no se puede determinar.
-    """
-    try:
-        if IS_WINDOWS:
-            from scapy.arch.windows import get_windows_if_list
-
-            ifaces = get_windows_if_list()
-            if ifaces:
-                # Preferir interfaces con IP asignada
-                for iface in ifaces:
-                    ips = iface.get("ips", [])
-                    if ips and any(
-                        ip not in ("0.0.0.0", "127.0.0.1") for ip in ips
-                    ):
-                        name = iface.get("name", "")
-                        log.info("Interfaz auto-detectada (Windows): %s", name)
-                        return name
-                return ifaces[0].get("name")
-        else:
-            from scapy.config import conf
-
-            iface = str(conf.iface)
-            log.info("Interfaz auto-detectada (Linux): %s", iface)
-            return iface
-    except Exception as e:
-        log.warning("No se pudo auto-detectar la interfaz: %s", e)
-    return None
-
-
-class PacketSniffer:
-    """Sniffer de paquetes multiplataforma basado en Scapy.
-
-    Captura paquetes en un hilo separado (AsyncSniffer), los agrupa
-    en flujos bidireccionales mediante FlowAggregator, y envía los
-    flujos maduros a una cola asyncio para que el backend los procese.
-
-    Uso:
-        sniffer = PacketSniffer(flow_queue=my_async_queue)
-        sniffer.start()
-        ...
-        sniffer.stop()
-    """
-
-    def __init__(
-        self,
-        flow_queue: asyncio.Queue | None = None,
-        interface: str | None = None,
-        on_flow_ready: Callable[[FlowRecord], None] | None = None,
-    ) -> None:
-        """Inicializa el sniffer.
-
-        Args:
-            flow_queue: Cola asyncio donde se envían los flujos maduros.
-            interface: Interfaz de red. None = autodetección.
-            on_flow_ready: Callback síncrono opcional para cada flujo maduro.
-        """
-        self._interface = interface or settings.sniffer.interface
-        self._flow_queue = flow_queue
-        self._on_flow_ready = on_flow_ready
-        self._aggregator = FlowAggregator()
-        self._async_sniffer = None
-        self._flush_thread: threading.Thread | None = None
-        self._running = threading.Event()
-        self._loop: asyncio.AbstractEventLoop | None = None
-
-        # Estadísticas
-        self.flows_exported: int = 0
+    def _load_model(self, path: Path) -> None:
+        """Carga el bundle del modelo."""
+        if not path.exists():
+            log.error("❌ Modelo no encontrado: %s — Ejecuta: python train.py", path)
+            return
+        try:
+            bundle = joblib.load(path)
+            self.model = bundle["classifier"]
+            self.scaler = bundle["scaler"]
+            self.classes = bundle.get("classes", self.classes)
+            self._loaded = True
+            log.info("✅ Modelo cargado desde %s", path)
+        except Exception as e:
+            log.error("❌ Error cargando modelo: %s", e)
 
     @property
-    def is_running(self) -> bool:
-        """True si el sniffer está activo."""
-        return self._running.is_set()
+    def is_loaded(self) -> bool:
+        return self._loaded
+
+    def predict(self, flow: FlowRecord) -> tuple[str, float, int]:
+        """Ejecuta predicción sobre un flujo.
+
+        Returns:
+            Tupla (etiqueta, confianza, predicción_numérica).
+        """
+        if not self._loaded:
+            return ("Desconocido", 0.0, -1)
+        try:
+            features = np.array(flow.to_feature_vector()).reshape(1, -1)
+            features_scaled = self.scaler.transform(features)
+            prediction = self.model.predict(features_scaled)[0]
+            probabilities = self.model.predict_proba(features_scaled)[0]
+            confidence = float(np.max(probabilities))
+            label = self.classes.get(int(prediction), "Desconocido")
+            return (label, confidence, int(prediction))
+        except Exception as e:
+            log.error("Error en predicción: %s", e)
+            return ("Error", 0.0, -1)
+
+
+# ╔══════════════════════════════════════════════════════════════╗
+# ║  ESCRITOR DE ALERTAS (JSON)                                  ║
+# ╚══════════════════════════════════════════════════════════════╝
+
+
+class AlertWriter:
+    """Escribe alertas y flujos analizados a un archivo JSON compartido.
+
+    El JSON es leído por el dashboard Streamlit para mostrar datos
+    en tiempo real. Thread-safe.
+    """
+
+    def __init__(self, path: Path | None = None, max_records: int = 500) -> None:
+        self._path = path or settings.paths.alerts_json
+        self._max_records = max_records
+        self._lock = threading.Lock()
+        self._records: list[dict] = []
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        self._load_existing()
+
+    def _load_existing(self) -> None:
+        """Carga registros existentes del JSON."""
+        try:
+            if self._path.exists():
+                with open(self._path, "r", encoding="utf-8") as f:
+                    self._records = json.load(f).get("flows", [])
+                log.info("Cargados %d registros de %s", len(self._records), self._path)
+        except (json.JSONDecodeError, KeyError):
+            self._records = []
+        except Exception:
+            self._records = []
+
+    def add_flow(self, flow: FlowRecord, label: str, confidence: float, prediction: int) -> None:
+        """Agrega un flujo analizado al registro."""
+        record = {
+            **flow.to_dict(),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "prediction": prediction,
+            "label": label,
+            "confidence": round(confidence, 4),
+            "is_threat": prediction == 1,
+        }
+
+        if prediction == 1:
+            record["severity"] = self._classify_severity(confidence, flow.dst_port)
+            record["recommendation"] = self._get_recommendation(flow.src_ip, flow.dst_port)
+
+        with self._lock:
+            self._records.append(record)
+            if len(self._records) > self._max_records:
+                self._records = self._records[-self._max_records:]
+
+        self._write_to_file()
+
+    def _classify_severity(self, confidence: float, dst_port: int) -> str:
+        """Clasifica la severidad basándose en confianza y puerto."""
+        critical_ports = {23, 445, 502, 3389, 5900}
+        high_ports = {21, 135, 139, 1433, 1883, 1900, 3306}
+
+        if confidence >= 0.95 and dst_port in critical_ports:
+            return "critical"
+        elif confidence >= 0.90 or dst_port in critical_ports:
+            return "high"
+        elif confidence >= 0.75 or dst_port in high_ports:
+            return "medium"
+        return "low"
+
+    def _get_recommendation(self, src_ip: str, dst_port: int) -> str:
+        """Genera recomendación de acción correctiva."""
+        if IS_WINDOWS:
+            block_cmd = (
+                f'netsh advfirewall firewall add rule name="NIDS_Block_{src_ip}" '
+                f'dir=in action=block remoteip={src_ip}'
+            )
+        else:
+            block_cmd = f"sudo iptables -A INPUT -s {src_ip} -j DROP"
+        return (
+            f"Bloquear IP: {block_cmd} | "
+            f"Aislar puerto {dst_port} | "
+            f"Verificar firmware del dispositivo en {src_ip}"
+        )
+
+    def _write_to_file(self) -> None:
+        """Persiste los registros al archivo JSON."""
+        try:
+            with self._lock:
+                data = {
+                    "last_updated": datetime.now(timezone.utc).isoformat(),
+                    "total_flows": len(self._records),
+                    "total_threats": sum(1 for r in self._records if r.get("is_threat")),
+                    "unique_ips": len(
+                        {r["src_ip"] for r in self._records} | {r["dst_ip"] for r in self._records}
+                    ),
+                    "flows": self._records,
+                }
+            with open(self._path, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=2, ensure_ascii=False)
+        except Exception as e:
+            log.error("Error escribiendo alertas: %s", e)
 
     @property
     def stats(self) -> dict:
-        """Estadísticas actuales del sniffer."""
-        return {
-            "is_running": self.is_running,
-            "total_packets": self._aggregator.total_packets,
-            "active_flows": self._aggregator.active_flow_count,
-            "flows_exported": self.flows_exported,
-            "interface": self._interface or "auto",
-        }
+        with self._lock:
+            return {
+                "total_flows": len(self._records),
+                "total_threats": sum(1 for r in self._records if r.get("is_threat")),
+                "total_normal": sum(1 for r in self._records if not r.get("is_threat")),
+            }
 
-    def start(self, loop: asyncio.AbstractEventLoop | None = None) -> None:
-        """Inicia la captura de paquetes.
 
-        Args:
-            loop: Event loop asyncio para encolar flujos. Si se provee
-                  flow_queue, este parámetro es necesario.
+# ╔══════════════════════════════════════════════════════════════╗
+# ║  CAPTURA REAL (Scapy)                                        ║
+# ╚══════════════════════════════════════════════════════════════╝
 
-        Raises:
-            RuntimeError: Si Npcap no está instalado (Windows).
-        """
-        if self.is_running:
-            log.warning("El sniffer ya está corriendo")
-            return
 
-        # Verificar Npcap en Windows
-        if IS_WINDOWS and not _check_npcap_windows():
-            raise RuntimeError(
-                "Npcap no está instalado. El sniffer no puede iniciar en Windows "
-                "sin Npcap. Descárgalo de: https://npcap.com/"
-            )
-
-        # Autodetectar interfaz si es necesario
-        if not self._interface:
-            self._interface = _get_default_interface()
-            if not self._interface:
-                log.warning(
-                    "No se pudo detectar interfaz de red. "
-                    "Scapy usará la interfaz por defecto."
-                )
-
-        self._loop = loop
-        self._running.set()
-
-        # Iniciar AsyncSniffer de Scapy
+def run_real_sniffer(predictor: MLPredictor, writer: AlertWriter, duration: int = 0) -> None:
+    """Captura tráfico real con Scapy + inferencia ML."""
+    try:
+        import scapy.all  # noqa: F401 — Carga todas las capas (Ether, IP, TCP...) para registrar datalinks
         from scapy.sendrecv import AsyncSniffer
+        from scapy.config import conf as scapy_conf
+    except ImportError:
+        log.error("❌ Scapy no está instalado. Ejecuta: pip install scapy")
+        log.info("💡 Usa --simulate para ejecutar sin Scapy")
+        sys.exit(1)
 
-        sniffer_kwargs = {
-            "prn": self._on_packet,
-            "store": False,
-        }
-        if self._interface:
-            sniffer_kwargs["iface"] = self._interface
-        if settings.sniffer.bpf_filter:
-            sniffer_kwargs["filter"] = settings.sniffer.bpf_filter
+    if IS_WINDOWS:
+        try:
+            from scapy.arch.windows import get_windows_if_list
+            if not get_windows_if_list():
+                log.error("❌ Npcap no detectado. Descarga: https://npcap.com/")
+                sys.exit(1)
+        except Exception as e:
+            log.error("❌ Error verificando Npcap: %s", e)
+            sys.exit(1)
 
-        self._async_sniffer = AsyncSniffer(**sniffer_kwargs)
-        self._async_sniffer.start()
+    aggregator = FlowAggregator()
+    running = threading.Event()
+    running.set()
 
-        # Hilo periódico para flush de flujos expirados
-        self._flush_thread = threading.Thread(
-            target=self._flush_loop,
-            name="flow-flush",
-            daemon=True,
-        )
-        self._flush_thread.start()
-
-        log.info(
-            "Sniffer iniciado en interfaz '%s' (filtro: %s)",
-            self._interface or "default",
-            settings.sniffer.bpf_filter or "ninguno",
-        )
-
-    def stop(self) -> list[FlowRecord]:
-        """Detiene la captura y retorna los flujos restantes.
-
-        Returns:
-            Lista de FlowRecords que aún estaban activos.
-        """
-        if not self.is_running:
-            log.warning("El sniffer no está corriendo")
-            return []
-
-        self._running.clear()
-
-        # Detener AsyncSniffer
-        if self._async_sniffer:
+    def flush_loop():
+        last_heartbeat = time.time()
+        while running.is_set():
+            time.sleep(settings.sniffer.flush_interval)
             try:
-                self._async_sniffer.stop()
-            except Exception as e:
-                log.debug("Error deteniendo AsyncSniffer: %s", e)
-            self._async_sniffer = None
-
-        # Esperar al hilo de flush
-        if self._flush_thread and self._flush_thread.is_alive():
-            self._flush_thread.join(timeout=5.0)
-
-        # Flush final
-        remaining = self._aggregator.flush_all()
-        for flow in remaining:
-            self._dispatch_flow(flow)
-
-        log.info(
-            "Sniffer detenido. Paquetes totales: %d, Flujos exportados: %d",
-            self._aggregator.total_packets,
-            self.flows_exported,
-        )
-        return remaining
-
-    def _on_packet(self, packet) -> None:
-        """Callback invocado por Scapy para cada paquete capturado."""
-        self._aggregator.process_packet(packet)
-
-    def _flush_loop(self) -> None:
-        """Hilo que periódicamente extrae flujos expirados."""
-        interval = settings.sniffer.flush_interval
-        while self._running.is_set():
-            time.sleep(interval)
-            try:
-                expired = self._aggregator.flush_expired()
+                expired = aggregator.flush_expired()
                 for flow in expired:
-                    self._dispatch_flow(flow)
+                    label, confidence, pred = predictor.predict(flow)
+                    writer.add_flow(flow, label, confidence, pred)
+                    if pred == 1:
+                        log.warning(
+                            "🚨 AMENAZA: %s → %s:%d (confianza: %.1f%%)",
+                            flow.src_ip, flow.dst_ip, flow.dst_port, confidence * 100,
+                        )
+                    else:
+                        log.info(
+                            "🟢 NORMAL:  %s → %s:%d [%s] (confianza: %.1f%%)",
+                            flow.src_ip, flow.dst_ip, flow.dst_port, flow.to_dict()["proto_name"], confidence * 100,
+                        )
+
+                now = time.time()
+                if now - last_heartbeat >= 5.0:
+                    last_heartbeat = now
+                    log.info(
+                        "📡 [Escuchando] Paquetes: %d │ Flujos activos: %d │ Flujos guardados: %d",
+                        aggregator.total_packets,
+                        aggregator.active_flow_count,
+                        writer.stats["total_flows"],
+                    )
             except Exception as e:
                 log.error("Error en flush loop: %s", e)
 
-    def _dispatch_flow(self, flow: FlowRecord) -> None:
-        """Envía un flujo maduro a la cola asyncio y/o al callback."""
-        self.flows_exported += 1
+    flush_thread = threading.Thread(target=flush_loop, daemon=True, name="flow-flush")
+    flush_thread.start()
 
-        # Callback síncrono
-        if self._on_flow_ready:
-            try:
-                self._on_flow_ready(flow)
-            except Exception as e:
-                log.error("Error en on_flow_ready callback: %s", e)
+    sniffer_kwargs = {"prn": aggregator.process_packet, "store": False}
+    if settings.sniffer.bpf_filter:
+        sniffer_kwargs["filter"] = settings.sniffer.bpf_filter
+    if settings.sniffer.interface:
+        sniffer_kwargs["iface"] = settings.sniffer.interface
 
-        # Cola asyncio (thread-safe)
-        if self._flow_queue and self._loop:
-            try:
-                self._loop.call_soon_threadsafe(
-                    self._flow_queue.put_nowait, flow
+    log.info("🔍 Iniciando captura en interfaz predeterminada...")
+    log.info("💡 Consejo: Abre páginas web o ejecuta 'ping google.com' para generar tráfico.")
+    log.info("⏹ Presiona Ctrl+C para detener.")
+    sniffer = AsyncSniffer(**sniffer_kwargs)
+    sniffer.start()
+
+    try:
+        if duration > 0:
+            time.sleep(duration)
+        else:
+            while True:
+                time.sleep(1)
+    except KeyboardInterrupt:
+        log.info("\n⏹ Deteniendo captura ...")
+    finally:
+        running.clear()
+        try:
+            sniffer.stop()
+        except Exception:
+            pass
+        for flow in aggregator.flush_all():
+            label, confidence, pred = predictor.predict(flow)
+            writer.add_flow(flow, label, confidence, pred)
+            if pred == 1:
+                log.warning(
+                    "🚨 AMENAZA: %s → %s:%d (confianza: %.1f%%)",
+                    flow.src_ip, flow.dst_ip, flow.dst_port, confidence * 100,
                 )
-            except Exception as e:
-                log.debug("Error encolando flujo: %s", e)
+            else:
+                log.info(
+                    "🟢 NORMAL:  %s → %s:%d [%s] (confianza: %.1f%%)",
+                    flow.src_ip, flow.dst_ip, flow.dst_port, flow.to_dict()["proto_name"], confidence * 100,
+                )
+
+        stats = writer.stats
+        log.info("📊 Resumen final: %d flujos procesados (%d amenazas, %d normales)", 
+                 stats["total_flows"], stats["total_threats"], stats["total_normal"])
+
+
+# ╔══════════════════════════════════════════════════════════════╗
+# ║  MODO SIMULACIÓN                                             ║
+# ╚══════════════════════════════════════════════════════════════╝
+
+
+def run_simulation(predictor: MLPredictor, writer: AlertWriter, duration: int = 60) -> None:
+    """Genera flujos sintéticos para demostración sin Scapy."""
+    rng = np.random.RandomState(int(time.time()) % 2**31)
+
+    local_ips = [
+        "192.168.1.1", "192.168.1.10", "192.168.1.15", "192.168.1.20",
+        "192.168.1.30", "192.168.1.50", "192.168.1.100", "192.168.1.150",
+    ]
+    external_ips = [
+        "8.8.8.8", "1.1.1.1", "142.250.80.46", "151.101.1.140",
+        "104.16.132.229", "13.107.42.14", "52.96.166.18", "185.199.108.153",
+    ]
+    suspicious_ips = [
+        "45.33.32.156", "103.224.182.250", "185.220.101.46",
+        "94.102.49.190", "198.51.100.1", "203.0.113.50",
+    ]
+    normal_ports = [80, 443, 53, 8080, 993, 587, 5353]
+    suspicious_ports = [23, 445, 1883, 3389, 5900, 4444, 6667, 31337]
+
+    log.info("🎮 Simulación iniciada (duración: %d s)", duration)
+    start_time = time.time()
+    flow_count = 0
+
+    try:
+        while (time.time() - start_time) < duration:
+            is_suspicious = rng.random() < 0.20
+
+            if is_suspicious:
+                src_ip = rng.choice(suspicious_ips)
+                dst_ip = rng.choice(local_ips)
+                dst_port = int(rng.choice(suspicious_ports))
+                proto = int(rng.choice([6, 17]))
+                flow = FlowRecord(
+                    src_ip=src_ip, dst_ip=dst_ip,
+                    src_port=int(rng.randint(1024, 65535)), dst_port=dst_port,
+                    protocol=proto,
+                    start_time=time.time() - rng.exponential(120),
+                    last_seen=time.time(),
+                    orig_bytes=int(rng.randint(1000, 50000)),
+                    resp_bytes=int(rng.randint(500, 30000)),
+                    orig_pkts=int(rng.randint(20, 500)),
+                    resp_pkts=int(rng.randint(10, 200)),
+                )
+            else:
+                src_ip = rng.choice(local_ips)
+                dst_ip = rng.choice(external_ips)
+                dst_port = int(rng.choice(normal_ports))
+                flow = FlowRecord(
+                    src_ip=src_ip, dst_ip=dst_ip,
+                    src_port=int(rng.randint(49152, 65535)), dst_port=dst_port,
+                    protocol=6,
+                    start_time=time.time() - rng.exponential(5),
+                    last_seen=time.time(),
+                    orig_bytes=int(rng.randint(40, 1500)),
+                    resp_bytes=int(rng.randint(40, 5000)),
+                    orig_pkts=int(rng.randint(1, 20)),
+                    resp_pkts=int(rng.randint(1, 30)),
+                )
+
+            label, confidence, pred = predictor.predict(flow)
+            writer.add_flow(flow, label, confidence, pred)
+            flow_count += 1
+
+            if pred == 1:
+                log.warning(
+                    "🚨 AMENAZA: %s → %s:%d [confianza: %.1f%%]",
+                    flow.src_ip, flow.dst_ip, flow.dst_port, confidence * 100,
+                )
+            elif flow_count % 10 == 0:
+                log.info("✅ %d flujos | Amenazas: %d", flow_count, writer.stats["total_threats"])
+
+            time.sleep(rng.uniform(0.5, 2.0))
+    except KeyboardInterrupt:
+        log.info("\n⏹ Simulación detenida")
+
+    stats = writer.stats
+    log.info(
+        "📊 Resumen: %d flujos, %d amenazas, %d normales",
+        stats["total_flows"], stats["total_threats"], stats["total_normal"],
+    )
+    log.info("💾 Resultados: %s", settings.paths.alerts_json)
+
+
+# ╔══════════════════════════════════════════════════════════════╗
+# ║  PUNTO DE ENTRADA                                            ║
+# ╚══════════════════════════════════════════════════════════════╝
+
+
+def main() -> None:
+    """Punto de entrada del sniffer."""
+    parser = argparse.ArgumentParser(
+        description="NIDS — Captura de tráfico con inferencia ML",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
+Ejemplos:
+  python capture.py                       # Captura real (requiere admin)
+  python capture.py --simulate            # Modo simulación
+  python capture.py --simulate -d 120     # Simulación por 2 minutos
+        """,
+    )
+    parser.add_argument("--simulate", "-s", action="store_true", help="Modo simulación")
+    parser.add_argument("--duration", "-d", type=int, default=0, help="Duración en segundos")
+    parser.add_argument("--model", "-m", type=str, default=None, help="Ruta al modelo .joblib")
+    args = parser.parse_args()
+
+    log.info("=" * 60)
+    log.info("  NIDS — Sniffer de Tráfico de Red")
+    log.info("=" * 60)
+
+    model_path = Path(args.model) if args.model else None
+    predictor = MLPredictor(model_path)
+    if not predictor.is_loaded:
+        log.error("Sin modelo ML. Ejecuta: python train.py")
+        sys.exit(1)
+
+    writer = AlertWriter()
+
+    if args.simulate:
+        run_simulation(predictor, writer, duration=args.duration or 60)
+    else:
+        run_real_sniffer(predictor, writer, duration=args.duration)
+
+
+if __name__ == "__main__":
+    main()

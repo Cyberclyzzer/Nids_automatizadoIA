@@ -1,1 +1,1 @@
-"""Motor de Machine Learning para detección de intrusiones."""
+"""Motor de Machine Learning — entrenamiento, inferencia y evaluación."""

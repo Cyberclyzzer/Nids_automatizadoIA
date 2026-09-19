@@ -1,39 +1,71 @@
 # NIDS — Network Intrusion Detection System
 
 ![Python](https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white)
-![FastAPI](https://img.shields.io/badge/FastAPI-0.104+-009688?logo=fastapi&logoColor=white)
 ![scikit-learn](https://img.shields.io/badge/scikit--learn-1.3+-F7931E?logo=scikit-learn&logoColor=white)
+![Streamlit](https://img.shields.io/badge/Streamlit-1.28+-FF4B4B?logo=streamlit&logoColor=white)
 ![License](https://img.shields.io/badge/License-Academic-blue)
 
-Sistema de Detección de Intrusiones de Red basado en Machine Learning para redes domésticas e IoT. Detecta botnets mediante análisis de metadatos NetFlow (5-tuple) sin realizar Inspección Profunda de Paquetes (DPI), preservando la privacidad del usuario.
+Sistema de Detección de Intrusiones de Red basado en **Random Forest** para redes domésticas e IoT.
+Detecta botnets mediante análisis de metadatos NetFlow (5-tuple) sin inspección profunda de paquetes,
+preservando la privacidad del usuario.
 
 ## Arquitectura
 
 ```
-┌─────────────┐     ┌──────────────────┐     ┌──────────────┐
-│   Scapy     │────▶│  FlowAggregator  │────▶│  ML Pipeline │
-│  Sniffer    │     │ (Sliding Window) │     │(Random Forest)│
-└─────────────┘     └──────────────────┘     └──────┬───────┘
-                                                     │
-┌─────────────┐     ┌──────────────────┐     ┌──────▼───────┐
-│   Nmap      │────▶│  Port Scanner    │────▶│   FastAPI    │
-│  Auditor    │     │ (Vuln Detection) │     │  + WebSocket │
-└─────────────┘     └──────────────────┘     └──────┬───────┘
-                                                     │
-                                              ┌──────▼───────┐
-                                              │  Dashboard   │
-                                              │  (Frontend)  │
-                                              └──────────────┘
+tesis/
+├── config.py                         # Configuración centralizada
+├── requirements.txt                  # Dependencias
+├── README.md
+├── .gitignore
+│
+├── data/                             # Datos (auto-generados)
+│   ├── raw/                          #   Dataset sintético CSV
+│   └── flow_alerts.json              #   Alertas del sniffer
+│
+├── models/                           # Modelos entrenados
+│   └── model_rf.joblib               #   Random Forest serializado
+│
+├── src/                              # Código fuente
+│   ├── __init__.py
+│   ├── ml_engine/                    # Motor de Machine Learning
+│   │   ├── __init__.py
+│   │   └── trainer.py                #   Dataset sintético + RF + evaluación
+│   ├── network/                      # Captura de red
+│   │   ├── __init__.py
+│   │   └── sniffer.py                #   Scapy + agregación + inferencia ML
+│   └── dashboard/                    # Interfaz de usuario
+│       ├── __init__.py
+│       └── app.py                    #   Dashboard Streamlit
+│
+├── train.py                          # Entry point → entrenamiento
+└── capture.py                        # Entry point → sniffer
+```
+
+## Flujo de Datos
+
+```
+┌──────────────┐     ┌───────────────────┐     ┌───────────────┐
+│    Scapy     │────▶│  FlowAggregator   │────▶│  MLPredictor  │
+│   Sniffer    │     │ (Sliding Window)  │     │(Random Forest)│
+└──────────────┘     └───────────────────┘     └───────┬───────┘
+                                                        │
+┌──────────────┐     ┌───────────────────┐     ┌───────▼───────┐
+│  Simulador   │────▶│   AlertWriter     │────▶│  flow_alerts  │
+│  (--simulate)│     │    (JSON)         │     │    .json      │
+└──────────────┘     └───────────────────┘     └───────┬───────┘
+                                                        │
+                                                ┌───────▼───────┐
+                                                │   Streamlit   │
+                                                │   Dashboard   │
+                                                └───────────────┘
 ```
 
 ## Requisitos Previos
 
-### Software
 - **Python** 3.10 o superior
-- **Npcap** (Windows) — [Descargar](https://npcap.com/) — necesario para captura de paquetes
-- **Nmap** — [Descargar](https://nmap.org/download.html) — necesario para auditoría de puertos
+- **Npcap** (Windows) — [Descargar](https://npcap.com/) — solo si usas captura real
 
-### Instalación
+## Instalación
 
 ```bash
 # Clonar el repositorio
@@ -53,84 +85,67 @@ source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-## Uso
+## Uso Rápido
 
-### 1. Entrenar el modelo ML
-
-Coloca tu CSV del dataset IoT-23 en `data/raw/iot23_combined.csv` y ejecuta:
+### Paso 1 — Entrenar el modelo
 
 ```bash
-python -m src.ml_engine.pipeline
+python train.py
 ```
 
-El modelo entrenado se guarda en `models/rf_nids_model.joblib`.
+Genera un dataset sintético IoT-23 (5000 muestras, 10 features), entrena un Random Forest
+y exporta `models/model_rf.joblib`.
 
-### 2. Iniciar el servidor
+### Paso 2 — Iniciar el sniffer
 
 ```bash
-# Opción 1: Directamente
-python -m src.api.main
+# Modo simulación (sin privilegios, ideal para demo)
+python capture.py --simulate
 
-# Opción 2: Con uvicorn
-uvicorn src.api.main:app --host 0.0.0.0 --port 8000
+# Simulación por 2 minutos
+python capture.py --simulate -d 120
+
+# Captura real (requiere admin + Npcap en Windows)
+python capture.py
 ```
 
-### 3. Abrir el dashboard
+Los resultados se guardan en `data/flow_alerts.json`.
 
-Navega a `http://localhost:8000` en tu navegador.
-
-### 4. Iniciar la captura
-
-Desde el dashboard, presiona **"Iniciar Captura"**, o vía API:
+### Paso 3 — Abrir el dashboard
 
 ```bash
-curl -X POST http://localhost:8000/api/sniffer/start
+streamlit run src/dashboard/app.py
 ```
 
-## Estructura del Proyecto
+Navega a `http://localhost:8501`. El dashboard se actualiza automáticamente cada 5 segundos.
 
-```
-tesis/
-├── data/raw/                    # Dataset IoT-23 (CSV)
-├── models/                      # Modelos entrenados (.joblib)
-├── src/
-│   ├── ml_engine/pipeline.py    # Pipeline ML: transformadores + Random Forest
-│   ├── network/sniffer.py       # Captura Scapy + agregación de flujos
-│   ├── auditor/scanner.py       # Auditoría de puertos con Nmap
-│   └── api/main.py              # Servidor FastAPI + WebSockets
-├── static/                      # Frontend dashboard
-│   ├── index.html
-│   ├── style.css
-│   └── app.js
-├── config.py                    # Configuración centralizada
-└── requirements.txt
-```
+## Features del Modelo (10)
 
-## API Endpoints
-
-| Método | Ruta | Descripción |
-|--------|------|-------------|
-| `GET` | `/api/status` | Estado del sistema |
-| `GET` | `/api/incidents` | Historial de incidentes |
-| `GET` | `/api/stats` | Estadísticas agregadas |
-| `POST` | `/api/sniffer/start` | Iniciar captura |
-| `POST` | `/api/sniffer/stop` | Detener captura |
-| `POST` | `/api/scan` | Escanear puertos |
-| `WS` | `/ws/alerts` | Stream de alertas |
-| `WS` | `/ws/telemetry` | Telemetría en vivo |
+| Feature | Descripción |
+|---------|-------------|
+| `duration` | Duración del flujo (segundos) |
+| `orig_bytes` | Bytes enviados por el origen |
+| `resp_bytes` | Bytes enviados por el destino |
+| `orig_pkts` | Paquetes enviados por el origen |
+| `resp_pkts` | Paquetes enviados por el destino |
+| `proto_tcp` | 1 si protocolo TCP |
+| `proto_udp` | 1 si protocolo UDP |
+| `service_dns` | 1 si puerto 53 (DNS) involucrado |
+| `service_http` | 1 si puerto 80/443 (HTTP/S) involucrado |
+| `failed_logins` | Intentos de login fallidos |
 
 ## Variables de Entorno
 
 | Variable | Default | Descripción |
 |----------|---------|-------------|
-| `NIDS_HOST` | `0.0.0.0` | Host del servidor |
-| `NIDS_PORT` | `8000` | Puerto del servidor |
-| `NIDS_INTERFACE` | auto | Interfaz de red |
-| `NIDS_FLOW_TIMEOUT` | `30.0` | Timeout de flujos (seg) |
-| `NIDS_BPF_FILTER` | `ip` | Filtro BPF para captura |
+| `NIDS_INTERFACE` | auto | Interfaz de red para captura |
+| `NIDS_FLOW_TIMEOUT` | `10.0` | Timeout de flujos (segundos) |
+| `NIDS_FLUSH_INTERVAL` | `2.0` | Intervalo de flush (segundos) |
+| `NIDS_BPF_FILTER` | `ip` | Filtro BPF para Scapy |
 
 ## Notas
 
-- El sniffer requiere **permisos de administrador** para captura en modo raw.
-- En Windows, asegúrate de que **Npcap** esté instalado con la opción "WinPcap API-compatible".
-- El modelo ML debe entrenarse antes de que la detección funcione.
+- El sniffer requiere **permisos de administrador** para captura real.
+- En Windows, asegúrate de tener **Npcap** instalado.
+- Usa `--simulate` para pruebas sin privilegios.
+- El modelo debe entrenarse (`python train.py`) antes de usar el sniffer.

@@ -1,1 +1,1 @@
-"""Motor de captura y agregación de flujos de red."""
+"""Captura de red — sniffer Scapy, agregación de flujos e inferencia ML."""

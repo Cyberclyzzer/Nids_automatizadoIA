@@ -29,7 +29,9 @@ env/
 # ──────────────────────────────────────────────
 data/raw/
 data/processed/
+data/flow_alerts.json
 models/*.joblib
+
 .env
 
 # OS

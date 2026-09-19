@@ -39,15 +39,14 @@ class PathsConfig:
     data_raw: Path = BASE_DIR / "data" / "raw"
     data_processed: Path = BASE_DIR / "data" / "processed"
     models: Path = BASE_DIR / "models"
-    static: Path = BASE_DIR / "static"
 
     # Archivos específicos
-    dataset_csv: Path = field(default=BASE_DIR / "data" / "raw" / "iot23_combined.csv")
-    trained_model: Path = field(default=BASE_DIR / "models" / "rf_nids_model.joblib")
+    trained_model: Path = field(default=BASE_DIR / "models" / "model_rf.joblib")
+    alerts_json: Path = field(default=BASE_DIR / "data" / "flow_alerts.json")
 
     def ensure_dirs(self) -> None:
         """Crea los directorios necesarios si no existen."""
-        for d in (self.data_raw, self.data_processed, self.models, self.static):
+        for d in (self.data_raw, self.data_processed, self.models):
             d.mkdir(parents=True, exist_ok=True)
 
 
@@ -62,20 +61,20 @@ class MLConfig:
     class_weight: str = "balanced"
     n_jobs: int = -1
 
-    # Columnas de features NetFlow (orden esperado en el CSV)
+    # Columnas de features (10 features IoT-23 / NetFlow)
     feature_columns: tuple[str, ...] = (
         "duration",
         "orig_bytes",
         "resp_bytes",
         "orig_pkts",
-        "orig_ip_bytes",
         "resp_pkts",
-        "resp_ip_bytes",
+        "proto_tcp",
+        "proto_udp",
+        "service_dns",
+        "service_http",
+        "failed_logins",
     )
     label_column: str = "label"
-
-    # Etiquetas que se consideran benignas
-    benign_labels: tuple[str, ...] = ("Benign", "benign", "-")
 
 
 @dataclass(frozen=True)
@@ -85,49 +84,14 @@ class SnifferConfig:
     # Interfaz de red (None = autodetección)
     interface: str | None = os.environ.get("NIDS_INTERFACE", None)
 
-    # Sliding Window — tiempo (segundos) tras el cual un flujo inactivo se considera terminado
-    flow_timeout: float = float(os.environ.get("NIDS_FLOW_TIMEOUT", "30.0"))
+    # Sliding Window — tiempo (s) tras el cual un flujo inactivo se considera terminado
+    flow_timeout: float = float(os.environ.get("NIDS_FLOW_TIMEOUT", "10.0"))
 
-    # Intervalo (segundos) entre barridos de flujos expirados
-    flush_interval: float = float(os.environ.get("NIDS_FLUSH_INTERVAL", "5.0"))
+    # Intervalo (s) entre barridos de flujos expirados
+    flush_interval: float = float(os.environ.get("NIDS_FLUSH_INTERVAL", "2.0"))
 
-    # Filtro BPF opcional (ej: "tcp or udp")
+    # Filtro BPF opcional
     bpf_filter: str | None = os.environ.get("NIDS_BPF_FILTER", "ip")
-
-
-@dataclass(frozen=True)
-class ScannerConfig:
-    """Configuración del auditor de puertos."""
-
-    # Puertos a escanear por defecto
-    default_ports: str = "21-23,25,53,80,110,135,139,443,445,1433,1883,3306,3389,5900,8080,8443,49152-49160"
-
-    # Timeout por host (ms)
-    timeout_ms: int = int(os.environ.get("NIDS_SCAN_TIMEOUT", "5000"))
-
-    # Puertos comúnmente vulnerables en IoT
-    iot_vuln_ports: dict[int, str] = field(default_factory=lambda: {
-        23: "Telnet — acceso remoto sin cifrar",
-        80: "HTTP — interfaz web sin cifrar",
-        443: "HTTPS — verificar certificado",
-        1883: "MQTT — protocolo IoT sin autenticación por defecto",
-        1900: "UPnP/SSDP — descubrimiento inseguro",
-        5353: "mDNS — descubrimiento inseguro",
-        8080: "HTTP-Proxy — interfaz web alternativa",
-        8443: "HTTPS-Alt — interfaz web alternativa",
-        49152: "Puerto efímero — posible C2",
-        502: "Modbus — protocolo SCADA sin autenticación",
-    })
-
-
-@dataclass(frozen=True)
-class APIConfig:
-    """Configuración del servidor FastAPI."""
-
-    host: str = os.environ.get("NIDS_HOST", "0.0.0.0")
-    port: int = int(os.environ.get("NIDS_PORT", "8000"))
-    cors_origins: list[str] = field(default_factory=lambda: ["*"])
-    max_incidents: int = 1000  # máximo de incidentes en memoria
 
 
 # ──────────────────────────────────────────────
@@ -140,8 +104,6 @@ class Settings:
     paths: PathsConfig = field(default_factory=PathsConfig)
     ml: MLConfig = field(default_factory=MLConfig)
     sniffer: SnifferConfig = field(default_factory=SnifferConfig)
-    scanner: ScannerConfig = field(default_factory=ScannerConfig)
-    api: APIConfig = field(default_factory=APIConfig)
 
 
 settings = Settings()
