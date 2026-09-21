@@ -1,16 +1,15 @@
 """
 sniffer.py — Captura de tráfico de red con inferencia ML en tiempo real.
 
-Utiliza Scapy para capturar paquetes, los agrupa en flujos por 5-tuple
-(IP origen, IP destino, puerto origen, puerto destino, protocolo),
-carga el modelo 'model_rf.joblib' y ejecuta predicción sobre cada flujo
-(0 = Normal, 1 = Amenaza/Botnet).
+Utiliza Scapy para capturar paquetes en modo promiscuo, los agrupa en
+flujos bidireccionales por 5-tuple (IP origen, IP destino, puerto origen,
+puerto destino, protocolo), carga el pipeline ML y ejecuta predicción.
+
+Vector de 7 features:
+    duration, orig_bytes, resp_bytes, orig_pkts, resp_pkts, total_bytes, total_pkts
 
 Los resultados se escriben en 'data/flow_alerts.json' para consumo del
-dashboard Streamlit.
-
-Incluye modo simulación (--simulate) para generar flujos sintéticos
-sin necesidad de Scapy, Npcap ni permisos de administrador.
+dashboard y la API FastAPI.
 
 Uso:
     python capture.py                        # Captura real (admin + Npcap)
@@ -22,6 +21,7 @@ Uso:
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 import logging
 import sys
@@ -103,31 +103,25 @@ class FlowRecord:
             self.resp_pkts += 1
 
     def to_feature_vector(self) -> list[float]:
-        """Convierte el flujo al vector de 10 features del modelo.
+        """Convierte el flujo al vector de 7 features del pipeline.
 
-        Mapeo:
-            - proto_tcp/proto_udp: one-hot encoding del protocolo
-            - service_dns: 1 si puerto 53 involucrado
-            - service_http: 1 si puerto 80/443/8080 involucrado
-            - failed_logins: 0 (no detectable sin DPI)
+        Features:
+            0. duration     — duración del flujo (s)
+            1. orig_bytes   — bytes enviados por el originador
+            2. resp_bytes   — bytes enviados por el respondedor
+            3. orig_pkts    — paquetes del originador
+            4. resp_pkts    — paquetes del respondedor
+            5. total_bytes  — orig_bytes + resp_bytes (derivada)
+            6. total_pkts   — orig_pkts + resp_pkts  (derivada)
         """
-        proto_tcp = 1.0 if self.protocol == 6 else 0.0
-        proto_udp = 1.0 if self.protocol == 17 else 0.0
-        ports = {self.src_port, self.dst_port}
-        service_dns = 1.0 if 53 in ports else 0.0
-        service_http = 1.0 if ports & {80, 443, 8080} else 0.0
-
         return [
             self.duration,
             float(self.orig_bytes),
             float(self.resp_bytes),
             float(self.orig_pkts),
             float(self.resp_pkts),
-            proto_tcp,
-            proto_udp,
-            service_dns,
-            service_http,
-            0.0,  # failed_logins
+            float(self.orig_bytes + self.resp_bytes),  # total_bytes
+            float(self.orig_pkts + self.resp_pkts),    # total_pkts
         ]
 
     def to_dict(self) -> dict:
@@ -144,6 +138,8 @@ class FlowRecord:
             "resp_bytes": self.resp_bytes,
             "orig_pkts": self.orig_pkts,
             "resp_pkts": self.resp_pkts,
+            "total_bytes": self.orig_bytes + self.resp_bytes,
+            "total_pkts": self.orig_pkts + self.resp_pkts,
         }
 
 
@@ -258,36 +254,43 @@ class FlowAggregator:
 
 
 class MLPredictor:
-    """Carga el modelo Random Forest y ejecuta inferencia sobre flujos."""
+    """Carga el pipeline ML completo y ejecuta inferencia sobre flujos.
+
+    Soporta inferencia asíncrona mediante run_in_executor.
+    """
 
     def __init__(self, model_path: Path | None = None) -> None:
-        self.model = None
-        self.scaler = None
+        self.pipeline = None
         self.classes = {0: "Normal", 1: "Amenaza"}
         self._loaded = False
         self._load_model(model_path or settings.paths.trained_model)
 
     def _load_model(self, path: Path) -> None:
-        """Carga el bundle del modelo."""
+        """Carga el bundle del pipeline."""
         if not path.exists():
             log.error("❌ Modelo no encontrado: %s — Ejecuta: python train.py", path)
             return
         try:
             bundle = joblib.load(path)
-            self.model = bundle["classifier"]
-            self.scaler = bundle["scaler"]
+            # Soportar formato nuevo (pipeline) y legado (classifier+scaler)
+            if "pipeline" in bundle:
+                self.pipeline = bundle["pipeline"]
+            elif "classifier" in bundle:
+                # Compatibilidad con modelos pre-pipeline
+                self.pipeline = bundle["classifier"]
+                self._scaler_legacy = bundle.get("scaler")
             self.classes = bundle.get("classes", self.classes)
             self._loaded = True
-            log.info("✅ Modelo cargado desde %s", path)
+            log.info("✅ Pipeline ML cargado desde %s", path)
         except Exception as e:
-            log.error("❌ Error cargando modelo: %s", e)
+            log.error("❌ Error cargando pipeline: %s", e)
 
     @property
     def is_loaded(self) -> bool:
         return self._loaded
 
     def predict(self, flow: FlowRecord) -> tuple[str, float, int]:
-        """Ejecuta predicción sobre un flujo.
+        """Ejecuta predicción sincrónica sobre un flujo.
 
         Returns:
             Tupla (etiqueta, confianza, predicción_numérica).
@@ -296,15 +299,23 @@ class MLPredictor:
             return ("Desconocido", 0.0, -1)
         try:
             features = np.array(flow.to_feature_vector()).reshape(1, -1)
-            features_scaled = self.scaler.transform(features)
-            prediction = self.model.predict(features_scaled)[0]
-            probabilities = self.model.predict_proba(features_scaled)[0]
+            # Pipeline completo maneja limpieza + escalado + predicción
+            prediction = self.pipeline.predict(features)[0]
+            probabilities = self.pipeline.predict_proba(features)[0]
             confidence = float(np.max(probabilities))
             label = self.classes.get(int(prediction), "Desconocido")
             return (label, confidence, int(prediction))
         except Exception as e:
             log.error("Error en predicción: %s", e)
             return ("Error", 0.0, -1)
+
+    async def predict_async(self, flow: FlowRecord) -> tuple[str, float, int]:
+        """Ejecuta predicción de forma asíncrona (no bloqueante).
+
+        Usa run_in_executor para no bloquear el event loop de FastAPI.
+        """
+        loop = asyncio.get_event_loop()
+        return await loop.run_in_executor(None, self.predict, flow)
 
 
 # ╔══════════════════════════════════════════════════════════════╗
@@ -315,7 +326,7 @@ class MLPredictor:
 class AlertWriter:
     """Escribe alertas y flujos analizados a un archivo JSON compartido.
 
-    El JSON es leído por el dashboard Streamlit para mostrar datos
+    El JSON es leído por el dashboard y la API FastAPI para mostrar datos
     en tiempo real. Thread-safe.
     """
 
@@ -324,6 +335,8 @@ class AlertWriter:
         self._max_records = max_records
         self._lock = threading.Lock()
         self._records: list[dict] = []
+        self._next_id: int = 1
+        self._threat_seq: int = 0  # Contador monotónico de amenazas (nunca decrece)
         self._path.parent.mkdir(parents=True, exist_ok=True)
         self._load_existing()
 
@@ -333,15 +346,23 @@ class AlertWriter:
             if self._path.exists():
                 with open(self._path, "r", encoding="utf-8") as f:
                     self._records = json.load(f).get("flows", [])
+                if self._records:
+                    max_id = max(r.get("id", 0) for r in self._records)
+                    self._next_id = max_id + 1
                 log.info("Cargados %d registros de %s", len(self._records), self._path)
         except (json.JSONDecodeError, KeyError):
             self._records = []
         except Exception:
             self._records = []
 
-    def add_flow(self, flow: FlowRecord, label: str, confidence: float, prediction: int) -> None:
-        """Agrega un flujo analizado al registro."""
+    def add_flow(self, flow: FlowRecord, label: str, confidence: float, prediction: int) -> dict:
+        """Agrega un flujo analizado al registro.
+
+        Returns:
+            El registro creado (con id asignado).
+        """
         record = {
+            "id": self._next_id,
             **flow.to_dict(),
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "prediction": prediction,
@@ -352,17 +373,65 @@ class AlertWriter:
 
         if prediction == 1:
             record["severity"] = self._classify_severity(confidence, flow.dst_port)
-            record["recommendation"] = self._get_recommendation(flow.src_ip, flow.dst_port)
+            record["recommendation"] = self._get_recommendation(record["severity"], flow.src_ip, flow.dst_port)
 
         with self._lock:
+            self._next_id += 1
+            if prediction == 1:
+                self._threat_seq += 1
             self._records.append(record)
             if len(self._records) > self._max_records:
                 self._records = self._records[-self._max_records:]
 
         self._write_to_file()
+        return record
 
-    def _classify_severity(self, confidence: float, dst_port: int) -> str:
-        """Clasifica la severidad basándose en confianza y puerto."""
+    def get_incident(self, incident_id: int) -> dict | None:
+        """Obtiene un incidente por su ID."""
+        with self._lock:
+            for r in self._records:
+                if r.get("id") == incident_id:
+                    return r
+        return None
+
+    def get_incidents(self, page: int = 1, size: int = 20) -> tuple[list[dict], int]:
+        """Obtiene incidentes paginados (solo amenazas).
+
+        Returns:
+            Tupla (lista_de_incidentes, total_incidentes).
+        """
+        with self._lock:
+            threats = [r for r in self._records if r.get("is_threat")]
+        total = len(threats)
+        start = (page - 1) * size
+        end = start + size
+        return threats[start:end], total
+
+    def get_latest_threats(self, count: int) -> list[dict]:
+        """Obtiene las últimas N amenazas detectadas (las más recientes).
+
+        Args:
+            count: Número de amenazas recientes a retornar.
+
+        Returns:
+            Lista de las últimas `count` amenazas.
+        """
+        with self._lock:
+            threats = [r for r in self._records if r.get("is_threat")]
+        if count >= len(threats):
+            return threats
+        return threats[-count:]
+
+    @staticmethod
+    def _classify_severity(confidence: float, dst_port: int) -> str:
+        """Clasifica la severidad basándose en confianza y puerto.
+
+        Reglas del documento:
+            - confidence >= 0.95 AND puerto ∈ critical_ports → "critical"
+            - confidence >= 0.90 OR  puerto ∈ critical_ports → "high"
+            - confidence >= 0.75 OR  puerto ∈ high_ports     → "medium"
+            - else → "low"
+        """
         critical_ports = {23, 445, 502, 3389, 5900}
         high_ports = {21, 135, 139, 1433, 1883, 1900, 3306}
 
@@ -374,20 +443,45 @@ class AlertWriter:
             return "medium"
         return "low"
 
-    def _get_recommendation(self, src_ip: str, dst_port: int) -> str:
-        """Genera recomendación de acción correctiva."""
-        if IS_WINDOWS:
-            block_cmd = (
-                f'netsh advfirewall firewall add rule name="NIDS_Block_{src_ip}" '
-                f'dir=in action=block remoteip={src_ip}'
-            )
-        else:
-            block_cmd = f"sudo iptables -A INPUT -s {src_ip} -j DROP"
-        return (
-            f"Bloquear IP: {block_cmd} | "
-            f"Aislar puerto {dst_port} | "
-            f"Verificar firmware del dispositivo en {src_ip}"
-        )
+    @staticmethod
+    def _get_recommendation(severity: str, src_ip: str, dst_port: int) -> str:
+        """Genera recomendación de acción correctiva graduada por severidad.
+
+        Acciones graduales:
+            - low      → Monitoreo pasivo
+            - medium   → Alerta + restricción de acceso
+            - high     → Bloqueo de puerto + notificación
+            - critical → Aislamiento de red + cambio de credenciales
+        """
+        from config import IOT_SERVICE_CATALOG
+
+        service_info = IOT_SERVICE_CATALOG.get(dst_port, {})
+        service_name = service_info.get("service", f"Puerto {dst_port}")
+
+        # Mitigación específica por puerto
+        port_mitigations: dict[int, str] = {
+            23:   f"Desactivar {service_name} y usar SSH (puerto 22) como alternativa cifrada",
+            445:  f"Deshabilitar {service_name} si no es necesario; parchear MS17-010 y restringir acceso",
+            502:  f"Aislar tráfico {service_name} en VLAN dedicada; aplicar whitelist de IPs",
+            3389: f"Desactivar {service_name} o restringir con VPN; habilitar NLA (Network Level Auth)",
+            5900: f"Desactivar {service_name} o migrar a solución cifrada; cambiar contraseña",
+            21:   f"Migrar de {service_name} a SFTP/SCP; si es necesario, usar FTPS",
+            1883: f"Habilitar TLS en {service_name}; configurar autenticación con usuario/contraseña",
+            1900: f"Deshabilitar {service_name} en dispositivos IoT expuestos a Internet",
+            3306: f"Restringir acceso a {service_name} por IP; usar túnel SSH",
+        }
+
+        port_action = port_mitigations.get(dst_port, f"Revisar necesidad de {service_name} en la red")
+
+        # Acción graduada por severidad
+        severity_actions: dict[str, str] = {
+            "low":      f"MONITOREO: Registrar y observar tráfico de {src_ip}. {port_action}",
+            "medium":   f"ALERTA: Restringir acceso de {src_ip} al puerto {dst_port}. {port_action}",
+            "high":     f"BLOQUEO: Bloquear {src_ip} en firewall y notificar al administrador. {port_action}",
+            "critical": f"AISLAMIENTO: Aislar dispositivo {src_ip} de la red inmediatamente. Cambiar credenciales de todos los servicios expuestos. {port_action}",
+        }
+
+        return severity_actions.get(severity, port_action)
 
     def _write_to_file(self) -> None:
         """Persiste los registros al archivo JSON."""
@@ -408,6 +502,12 @@ class AlertWriter:
             log.error("Error escribiendo alertas: %s", e)
 
     @property
+    def threat_seq(self) -> int:
+        """Contador monotónico de amenazas detectadas (nunca decrece)."""
+        with self._lock:
+            return self._threat_seq
+
+    @property
     def stats(self) -> dict:
         with self._lock:
             return {
@@ -421,17 +521,39 @@ class AlertWriter:
 # ║  CAPTURA REAL (Scapy)                                        ║
 # ╚══════════════════════════════════════════════════════════════╝
 
+# Bandera global de estado del sniffer (thread-safe Event)
+sniffer_active = threading.Event()
+
+
+def check_scapy_available() -> tuple[bool, str]:
+    """Verifica si Scapy está disponible sin tumbar el proceso.
+
+    Returns:
+        Tupla (disponible: bool, mensaje: str).
+    """
+    try:
+        import scapy.all  # noqa: F401
+        return True, "Scapy disponible"
+    except ImportError:
+        return False, "Scapy no está instalado. Ejecuta: pip install scapy"
+
 
 def run_real_sniffer(predictor: MLPredictor, writer: AlertWriter, duration: int = 0) -> None:
-    """Captura tráfico real con Scapy + inferencia ML."""
-    try:
-        import scapy.all  # noqa: F401 — Carga todas las capas (Ether, IP, TCP...) para registrar datalinks
-        from scapy.sendrecv import AsyncSniffer
-        from scapy.config import conf as scapy_conf
-    except ImportError:
-        log.error("❌ Scapy no está instalado. Ejecuta: pip install scapy")
+    """Captura tráfico real con Scapy + inferencia ML.
+
+    Activa sniffer_active DESPUÉS de que Scapy inicie con éxito.
+    """
+    available, msg = check_scapy_available()
+    if not available:
+        log.error("❌ %s", msg)
         log.info("💡 Usa --simulate para ejecutar sin Scapy")
         sys.exit(1)
+
+    from scapy.sendrecv import AsyncSniffer
+    from scapy.config import conf as scapy_conf
+
+    # Forzar modo promiscuo
+    scapy_conf.sniff_promisc = settings.sniffer.promiscuous
 
     if IS_WINDOWS:
         try:
@@ -492,7 +614,16 @@ def run_real_sniffer(predictor: MLPredictor, writer: AlertWriter, duration: int 
     log.info("💡 Consejo: Abre páginas web o ejecuta 'ping google.com' para generar tráfico.")
     log.info("⏹ Presiona Ctrl+C para detener.")
     sniffer = AsyncSniffer(**sniffer_kwargs)
-    sniffer.start()
+
+    try:
+        sniffer.start()
+        # Bandera se activa DESPUÉS de que Scapy inicie con éxito
+        sniffer_active.set()
+        log.info("✅ Sniffer activo (sniffer_active=True)")
+    except Exception as e:
+        log.error("❌ Error iniciando Scapy: %s", e)
+        # sniffer_active NO se activa si Scapy falla al arrancar
+        return
 
     try:
         if duration > 0:
@@ -503,6 +634,7 @@ def run_real_sniffer(predictor: MLPredictor, writer: AlertWriter, duration: int 
     except KeyboardInterrupt:
         log.info("\n⏹ Deteniendo captura ...")
     finally:
+        sniffer_active.clear()
         running.clear()
         try:
             sniffer.stop()
@@ -552,6 +684,7 @@ def run_simulation(predictor: MLPredictor, writer: AlertWriter, duration: int = 
     suspicious_ports = [23, 445, 1883, 3389, 5900, 4444, 6667, 31337]
 
     log.info("🎮 Simulación iniciada (duración: %d s)", duration)
+    sniffer_active.set()  # Marcar como activo para la API
     start_time = time.time()
     flow_count = 0
 
@@ -606,6 +739,8 @@ def run_simulation(predictor: MLPredictor, writer: AlertWriter, duration: int = 
             time.sleep(rng.uniform(0.5, 2.0))
     except KeyboardInterrupt:
         log.info("\n⏹ Simulación detenida")
+    finally:
+        sniffer_active.clear()
 
     stats = writer.stats
     log.info(
@@ -639,6 +774,7 @@ Ejemplos:
 
     log.info("=" * 60)
     log.info("  NIDS — Sniffer de Tráfico de Red")
+    log.info("  Features: 7 (duration, orig/resp bytes/pkts, total bytes/pkts)")
     log.info("=" * 60)
 
     model_path = Path(args.model) if args.model else None

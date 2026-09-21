@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="NIDS — Sistema Inteligente de Detección de Intrusiones para IoT. Panel de monitoreo en tiempo real con ML.">
+    <title>NIDS — Security Operations Center</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="bg-[#0A0E17] text-gray-200 font-['Inter'] min-h-screen">
+
+    <!-- ═══════════ HEADER ═══════════ -->
+    <header class="glass-card mx-4 mt-4 mb-6 px-8 py-5 flex items-center justify-between border-l-4 border-blue-500">
+        <div>
+            <h1 class="text-3xl font-extrabold text-white tracking-tight">NIDS <span class="text-blue-400">Security Operations</span></h1>
+            <p class="text-sm text-gray-400 mt-1">Motor ML Activo · Defensa de Red IoT · Análisis en Tiempo Real</p>
+        </div>
+        <div id="status-badge" class="badge-offline">
+            <span id="status-dot" class="inline-block w-2.5 h-2.5 rounded-full bg-red-500 mr-2 animate-pulse"></span>
+            <span id="status-text">DESCONECTADO</span>
+        </div>
+    </header>
+
+    <!-- ═══════════ NAVIGATION TABS ═══════════ -->
+    <nav class="mx-4 mb-6 flex gap-2">
+        <button onclick="switchTab('monitor')" id="tab-monitor" class="tab-btn tab-active">🌐 Monitor en Vivo</button>
+        <button onclick="switchTab('incidents')" id="tab-incidents" class="tab-btn">🚨 Incidentes</button>
+        <button onclick="switchTab('audit')" id="tab-audit" class="tab-btn">🔍 Auditoría de Puertos</button>
+    </nav>
+
+    <!-- ═══════════ KPI CARDS ═══════════ -->
+    <section class="mx-4 mb-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="kpi-card group">
+            <p class="kpi-label">Flujos Analizados</p>
+            <p class="kpi-value text-blue-400" id="kpi-flows">0</p>
+        </div>
+        <div class="kpi-card group">
+            <p class="kpi-label">Paquetes Capturados</p>
+            <p class="kpi-value text-purple-400" id="kpi-packets">0</p>
+        </div>
+        <div class="kpi-card group">
+            <p class="kpi-label">Alertas Maliciosas</p>
+            <p class="kpi-value text-red-400" id="kpi-threats">0</p>
+        </div>
+        <div class="kpi-card group">
+            <p class="kpi-label">Sniffer</p>
+            <p class="kpi-value" id="kpi-sniffer">
+                <span class="text-gray-500">Inactivo</span>
+            </p>
+        </div>
+    </section>
+
+    <!-- ═══════════ TAB: MONITOR EN VIVO ═══════════ -->
+    <section id="panel-monitor" class="mx-4 mb-6">
+        <div class="glass-card p-6">
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-xl font-bold text-white">📡 Alertas en Tiempo Real</h2>
+                <div class="flex gap-2">
+                    <button onclick="startSniffer()" class="btn-primary" id="btn-start">▶ Iniciar Captura</button>
+                    <button onclick="stopSniffer()" class="btn-danger" id="btn-stop">⏹ Detener</button>
+                </div>
+            </div>
+            <div id="alerts-container" class="space-y-3 max-h-[500px] overflow-y-auto pr-2">
+                <div class="text-center text-gray-500 py-12">
+                    <p class="text-4xl mb-3">📭</p>
+                    <p>Las alertas aparecerán aquí en tiempo real al detectar amenazas.</p>
+                    <p class="text-sm mt-2">Inicia la captura para comenzar el monitoreo.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ═══════════ TAB: INCIDENTES ═══════════ -->
+    <section id="panel-incidents" class="mx-4 mb-6 hidden">
+        <div class="glass-card p-6">
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-xl font-bold text-white">🚨 Registro de Incidentes</h2>
+                <div class="flex items-center gap-3">
+                    <button onclick="loadIncidents(currentPage - 1)" class="btn-secondary" id="btn-prev">← Anterior</button>
+                    <span class="text-gray-400 text-sm" id="page-info">Página 1</span>
+                    <button onclick="loadIncidents(currentPage + 1)" class="btn-secondary" id="btn-next">Siguiente →</button>
+                </div>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm">
+                    <thead>
+                        <tr class="text-left text-gray-400 border-b border-gray-700/50">
+                            <th class="py-3 px-4">ID</th>
+                            <th class="py-3 px-4">Timestamp</th>
+                            <th class="py-3 px-4">IP Origen</th>
+                            <th class="py-3 px-4">IP Destino</th>
+                            <th class="py-3 px-4">Puerto</th>
+                            <th class="py-3 px-4">Protocolo</th>
+                            <th class="py-3 px-4">Confianza</th>
+                            <th class="py-3 px-4">Severidad</th>
+                        </tr>
+                    </thead>
+                    <tbody id="incidents-tbody">
+                        <tr><td colspan="8" class="text-center text-gray-500 py-8">Cargando incidentes...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <!-- ═══════════ TAB: AUDITORÍA DE PUERTOS ═══════════ -->
+    <section id="panel-audit" class="mx-4 mb-6 hidden">
+        <div class="glass-card p-6">
+            <h2 class="text-xl font-bold text-white mb-4">🔍 Auditoría de Puertos IoT</h2>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+                <div>
+                    <label class="block text-sm text-gray-400 mb-1">IP / Subred objetivo</label>
+                    <input type="text" id="scan-target" placeholder="192.168.1.1" 
+                           class="w-full bg-gray-800/50 border border-gray-700 rounded-lg px-4 py-2.5 text-white focus:border-blue-500 focus:outline-none transition">
+                </div>
+                <div>
+                    <label class="block text-sm text-gray-400 mb-1">Tipo de escaneo</label>
+                    <select id="scan-type" class="w-full bg-gray-800/50 border border-gray-700 rounded-lg px-4 py-2.5 text-white focus:border-blue-500 focus:outline-none transition">
+                        <option value="port_scan">Escaneo de puertos IoT</option>
+                        <option value="ping_sweep">Ping Sweep (descubrimiento)</option>
+                    </select>
+                </div>
+                <div class="flex items-end">
+                    <button onclick="runScan()" class="btn-primary w-full" id="btn-scan">🔍 Escanear</button>
+                </div>
+            </div>
+            <div id="scan-results" class="space-y-3">
+                <div class="text-center text-gray-500 py-8">
+                    <p>Ingresa una IP o subred y presiona Escanear para auditar los puertos IoT.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ═══════════ FOOTER ═══════════ -->
+    <footer class="mx-4 mb-4 text-center text-gray-600 text-xs py-4">
+        NIDS — Sistema Inteligente de Detección de Intrusiones para IoT · Pipeline ML: RandomForest · 7 Features NetFlow
+    </footer>
+
+    <script src="/static/app.js"></script>
+</body>
+</html>

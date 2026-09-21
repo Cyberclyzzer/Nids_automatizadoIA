@@ -1,13 +1,11 @@
 """
 trainer.py — Entrenamiento del modelo Random Forest para el NIDS.
 
-Genera un dataset sintético con las 10 características clásicas del dataset
-IoT-23 / NetFlow, limpia datos (NaN, infinitos), entrena un RandomForestClassifier
-y exporta el modelo entrenado como 'model_rf.joblib'.
+Pipeline formal scikit-learn con transformadores custom:
+    InfinityReplacer → NaNImputer → FeatureScaler → RandomForestClassifier
 
-Features:
-    duration, orig_bytes, resp_bytes, orig_pkts, resp_pkts,
-    proto_tcp, proto_udp, service_dns, service_http, failed_logins
+Vector de 7 features NetFlow bidireccional:
+    duration, orig_bytes, resp_bytes, orig_pkts, resp_pkts, total_bytes, total_pkts
 
 Uso:
     python train.py
@@ -24,9 +22,11 @@ from typing import Any
 import joblib
 import numpy as np
 import pandas as pd
+from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import classification_report, confusion_matrix, f1_score
 from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
 # ──────────────────────────────────────────────
@@ -43,7 +43,125 @@ log = logging.getLogger(__name__)
 
 
 # ╔══════════════════════════════════════════════════════════════╗
-# ║  GENERACIÓN DE DATASET SINTÉTICO                             ║
+# ║  TRANSFORMADORES CUSTOM DEL PIPELINE                         ║
+# ╚══════════════════════════════════════════════════════════════╝
+
+
+class InfinityReplacer(BaseEstimator, TransformerMixin):
+    """Reemplaza valores ±Inf por la mediana de cada columna.
+
+    En el fit() calcula las medianas ignorando Inf/NaN.
+    En el transform() reemplaza ±Inf por la mediana correspondiente.
+    """
+
+    def __init__(self) -> None:
+        self.medians_: np.ndarray | None = None
+
+    def fit(self, X: np.ndarray, y: Any = None) -> "InfinityReplacer":
+        """Calcula la mediana de cada columna ignorando Inf y NaN."""
+        X_clean = X.copy().astype(np.float64)
+        X_clean[~np.isfinite(X_clean)] = np.nan
+        self.medians_ = np.nanmedian(X_clean, axis=0)
+        # Si toda la columna es NaN/Inf, usar 0.0
+        self.medians_ = np.where(np.isnan(self.medians_), 0.0, self.medians_)
+        return self
+
+    def transform(self, X: np.ndarray) -> np.ndarray:
+        """Reemplaza ±Inf por la mediana de la columna."""
+        X_out = X.copy().astype(np.float64)
+        for col_idx in range(X_out.shape[1]):
+            mask = np.isinf(X_out[:, col_idx])
+            if mask.any():
+                X_out[mask, col_idx] = self.medians_[col_idx]
+        return X_out
+
+
+class NaNImputer(BaseEstimator, TransformerMixin):
+    """Imputa valores NaN con la mediana de cada columna.
+
+    En el fit() calcula las medianas (post-InfinityReplacer, ya sin Inf).
+    En el transform() rellena NaN con la mediana.
+    """
+
+    def __init__(self) -> None:
+        self.medians_: np.ndarray | None = None
+
+    def fit(self, X: np.ndarray, y: Any = None) -> "NaNImputer":
+        """Calcula la mediana de cada columna ignorando NaN."""
+        self.medians_ = np.nanmedian(X.astype(np.float64), axis=0)
+        self.medians_ = np.where(np.isnan(self.medians_), 0.0, self.medians_)
+        return self
+
+    def transform(self, X: np.ndarray) -> np.ndarray:
+        """Reemplaza NaN por la mediana de la columna."""
+        X_out = X.copy().astype(np.float64)
+        for col_idx in range(X_out.shape[1]):
+            mask = np.isnan(X_out[:, col_idx])
+            if mask.any():
+                X_out[mask, col_idx] = self.medians_[col_idx]
+        return X_out
+
+
+class FeatureScaler(BaseEstimator, TransformerMixin):
+    """Estandarización de features (media=0, varianza=1).
+
+    Wrapper sobre StandardScaler para mantener consistencia
+    en el naming del pipeline de la tesis.
+    """
+
+    def __init__(self) -> None:
+        self._scaler = StandardScaler()
+
+    def fit(self, X: np.ndarray, y: Any = None) -> "FeatureScaler":
+        """Ajusta el escalador a los datos."""
+        self._scaler.fit(X)
+        return self
+
+    def transform(self, X: np.ndarray) -> np.ndarray:
+        """Aplica estandarización z-score."""
+        return self._scaler.transform(X)
+
+
+# ╔══════════════════════════════════════════════════════════════╗
+# ║  CONSTRUCCIÓN DEL PIPELINE                                   ║
+# ╚══════════════════════════════════════════════════════════════╝
+
+
+def build_pipeline(
+    n_estimators: int = 200,
+    max_depth: int | None = None,
+    class_weight: str = "balanced",
+    n_jobs: int = -1,
+    random_state: int = 42,
+) -> Pipeline:
+    """Construye el pipeline completo: limpieza → escalado → clasificación.
+
+    Pipeline:
+        1. InfinityReplacer — reemplaza ±Inf por mediana
+        2. NaNImputer       — imputa NaN con mediana
+        3. FeatureScaler    — estandarización z-score
+        4. RandomForestClassifier — clasificador final
+
+    Returns:
+        sklearn.pipeline.Pipeline configurado.
+    """
+    return Pipeline([
+        ("infinity_replacer", InfinityReplacer()),
+        ("nan_imputer", NaNImputer()),
+        ("feature_scaler", FeatureScaler()),
+        ("classifier", RandomForestClassifier(
+            n_estimators=n_estimators,
+            max_depth=max_depth,
+            class_weight=class_weight,
+            n_jobs=n_jobs,
+            random_state=random_state,
+            verbose=0,
+        )),
+    ])
+
+
+# ╔══════════════════════════════════════════════════════════════╗
+# ║  GENERACIÓN DE DATASET SINTÉTICO (7 FEATURES)               ║
 # ╚══════════════════════════════════════════════════════════════╝
 
 
@@ -53,17 +171,19 @@ def generate_synthetic_dataset(
 ) -> pd.DataFrame:
     """Genera un dataset sintético inspirado en IoT-23 / NetFlow.
 
-    El dataset contiene patrones realistas:
-    - Tráfico benigno: conexiones cortas, pocos bytes, sin failed_logins
-    - Tráfico botnet/malicioso: conexiones largas, muchos bytes, múltiples
-      intentos de login fallidos, uso de puertos sospechosos
+    El dataset contiene patrones realistas con 7 features NetFlow:
+    - Tráfico benigno: conexiones cortas, pocos bytes, flujos ligeros
+    - Tráfico botnet/malicioso: conexiones largas, muchos bytes, flujos pesados
+
+    Features: duration, orig_bytes, resp_bytes, orig_pkts, resp_pkts,
+              total_bytes (derivada), total_pkts (derivada)
 
     Args:
         n_samples: Número total de muestras a generar.
         random_state: Semilla para reproducibilidad.
 
     Returns:
-        DataFrame con las 10 features + columna 'label' (0=Normal, 1=Amenaza).
+        DataFrame con las 7 features + columna 'label' (0=Normal, 1=Amenaza).
     """
     rng = np.random.RandomState(random_state)
     n_benign = int(n_samples * 0.70)
@@ -74,38 +194,30 @@ def generate_synthetic_dataset(
     # ── Tráfico benigno ──
     benign = pd.DataFrame({
         "duration":      rng.exponential(scale=5.0, size=n_benign),
-        "orig_bytes":    rng.randint(40, 1500, size=n_benign),
-        "resp_bytes":    rng.randint(40, 5000, size=n_benign),
-        "orig_pkts":     rng.randint(1, 20, size=n_benign),
-        "resp_pkts":     rng.randint(1, 30, size=n_benign),
-        "proto_tcp":     rng.choice([0, 1], size=n_benign, p=[0.3, 0.7]),
-        "proto_udp":     np.zeros(n_benign),
-        "service_dns":   rng.choice([0, 1], size=n_benign, p=[0.7, 0.3]),
-        "service_http":  rng.choice([0, 1], size=n_benign, p=[0.4, 0.6]),
-        "failed_logins": rng.choice([0, 1], size=n_benign, p=[0.95, 0.05]),
+        "orig_bytes":    rng.randint(40, 1500, size=n_benign).astype(float),
+        "resp_bytes":    rng.randint(40, 5000, size=n_benign).astype(float),
+        "orig_pkts":     rng.randint(1, 20, size=n_benign).astype(float),
+        "resp_pkts":     rng.randint(1, 30, size=n_benign).astype(float),
         "label":         np.zeros(n_benign, dtype=int),
     })
-    benign["proto_udp"] = 1 - benign["proto_tcp"]
 
     # ── Tráfico malicioso / botnet ──
     malicious = pd.DataFrame({
         "duration":      rng.exponential(scale=120.0, size=n_malicious),
-        "orig_bytes":    rng.randint(500, 50000, size=n_malicious),
-        "resp_bytes":    rng.randint(100, 30000, size=n_malicious),
-        "orig_pkts":     rng.randint(10, 500, size=n_malicious),
-        "resp_pkts":     rng.randint(5, 200, size=n_malicious),
-        "proto_tcp":     rng.choice([0, 1], size=n_malicious, p=[0.4, 0.6]),
-        "proto_udp":     np.zeros(n_malicious),
-        "service_dns":   rng.choice([0, 1], size=n_malicious, p=[0.5, 0.5]),
-        "service_http":  rng.choice([0, 1], size=n_malicious, p=[0.6, 0.4]),
-        "failed_logins": rng.randint(0, 15, size=n_malicious),
+        "orig_bytes":    rng.randint(500, 50000, size=n_malicious).astype(float),
+        "resp_bytes":    rng.randint(100, 30000, size=n_malicious).astype(float),
+        "orig_pkts":     rng.randint(10, 500, size=n_malicious).astype(float),
+        "resp_pkts":     rng.randint(5, 200, size=n_malicious).astype(float),
         "label":         np.ones(n_malicious, dtype=int),
     })
-    malicious["proto_udp"] = 1 - malicious["proto_tcp"]
 
     # ── Combinar y mezclar ──
     df = pd.concat([benign, malicious], ignore_index=True)
     df = df.sample(frac=1.0, random_state=random_state).reset_index(drop=True)
+
+    # ── Features derivadas ──
+    df["total_bytes"] = df["orig_bytes"] + df["resp_bytes"]
+    df["total_pkts"] = df["orig_pkts"] + df["resp_pkts"]
 
     # ── Inyectar ruido realista (NaN e infinitos) ──
     noise_nan = rng.choice(len(df), size=int(len(df) * 0.02), replace=False)
@@ -125,38 +237,6 @@ def generate_synthetic_dataset(
 
 
 # ╔══════════════════════════════════════════════════════════════╗
-# ║  LIMPIEZA DE DATOS                                           ║
-# ╚══════════════════════════════════════════════════════════════╝
-
-
-def clean_data(df: pd.DataFrame, feature_cols: list[str]) -> pd.DataFrame:
-    """Limpia el dataset: reemplaza infinitos por NaN e imputa con mediana.
-
-    Args:
-        df: DataFrame con posibles NaN e infinitos.
-        feature_cols: Lista de columnas de features a limpiar.
-
-    Returns:
-        DataFrame limpio sin NaN ni infinitos en las features.
-    """
-    log.info("Limpiando datos (NaN e infinitos) ...")
-    df_clean = df.copy()
-
-    for col in feature_cols:
-        df_clean[col] = df_clean[col].replace([np.inf, -np.inf], np.nan)
-        median_val = df_clean[col].median()
-        nan_count = df_clean[col].isna().sum()
-        if nan_count > 0:
-            df_clean[col] = df_clean[col].fillna(median_val)
-            log.info("  → '%s': %d valores imputados (mediana=%.2f)", col, nan_count, median_val)
-
-    remaining_nan = df_clean[feature_cols].isna().sum().sum()
-    remaining_inf = np.isinf(df_clean[feature_cols].select_dtypes(include=[np.number]).values).sum()
-    log.info("Limpieza completada: NaN=%d, Inf=%d", remaining_nan, remaining_inf)
-    return df_clean
-
-
-# ╔══════════════════════════════════════════════════════════════╗
 # ║  ENTRENAMIENTO Y EVALUACIÓN                                  ║
 # ╚══════════════════════════════════════════════════════════════╝
 
@@ -165,16 +245,16 @@ def train_model(
     df: pd.DataFrame,
     feature_cols: list[str],
     label_col: str = "label",
-) -> tuple[RandomForestClassifier, StandardScaler, dict[str, Any]]:
-    """Entrena un RandomForestClassifier y evalúa su rendimiento.
+) -> tuple[Pipeline, dict[str, Any]]:
+    """Entrena el pipeline completo y evalúa su rendimiento.
 
     Args:
-        df: DataFrame limpio con features y etiquetas.
+        df: DataFrame con features y etiquetas (puede contener NaN/Inf).
         feature_cols: Columnas de features.
         label_col: Nombre de la columna de etiquetas.
 
     Returns:
-        Tupla (clasificador, escalador, métricas).
+        Tupla (pipeline_entrenado, métricas).
     """
     X = df[feature_cols].values.astype(np.float64)
     y = df[label_col].values.astype(int)
@@ -190,31 +270,27 @@ def train_model(
     )
     log.info("Split: entrenamiento=%d, prueba=%d", len(X_train), len(X_test))
 
-    # ── Escalado ──
-    scaler = StandardScaler()
-    X_train_scaled = scaler.fit_transform(X_train)
-    X_test_scaled = scaler.transform(X_test)
+    # ── Construir y entrenar pipeline ──
+    log.info("Entrenando pipeline: InfinityReplacer → NaNImputer → FeatureScaler → RF(n=%d) ...",
+             settings.ml.n_estimators)
 
-    # ── Entrenamiento ──
-    log.info("Entrenando RandomForestClassifier (n_estimators=%d) ...", settings.ml.n_estimators)
-    clf = RandomForestClassifier(
+    pipeline = build_pipeline(
         n_estimators=settings.ml.n_estimators,
         max_depth=settings.ml.max_depth,
         class_weight=settings.ml.class_weight,
         n_jobs=settings.ml.n_jobs,
         random_state=settings.ml.random_state,
-        verbose=0,
     )
 
     try:
-        clf.fit(X_train_scaled, y_train)
-        log.info("✅ Entrenamiento completado")
+        pipeline.fit(X_train, y_train)
+        log.info("✅ Pipeline entrenado exitosamente")
     except Exception as e:
         log.error("❌ Error durante el entrenamiento: %s", e)
         raise
 
     # ── Evaluación ──
-    y_pred = clf.predict(X_test_scaled)
+    y_pred = pipeline.predict(X_test)
     target_names = ["Normal (0)", "Amenaza (1)"]
 
     report_str = classification_report(y_test, y_pred, target_names=target_names)
@@ -231,6 +307,7 @@ def train_model(
     log.info("Accuracy: %.4f", report_dict["accuracy"])
 
     # ── Importancia de features ──
+    clf = pipeline.named_steps["classifier"]
     importances = clf.feature_importances_
     feature_importance = sorted(zip(feature_cols, importances), key=lambda x: x[1], reverse=True)
     log.info("\n── Importancia de Features ──")
@@ -244,7 +321,7 @@ def train_model(
         "confusion_matrix": cm.tolist(),
         "feature_importance": {feat: float(imp) for feat, imp in feature_importance},
     }
-    return clf, scaler, metrics
+    return pipeline, metrics
 
 
 # ╔══════════════════════════════════════════════════════════════╗
@@ -253,17 +330,23 @@ def train_model(
 
 
 def export_model(
-    clf: RandomForestClassifier,
-    scaler: StandardScaler,
+    pipeline: Pipeline,
     feature_cols: list[str],
+    metrics: dict[str, Any] | None = None,
     path: Path | None = None,
 ) -> Path:
-    """Serializa el modelo, escalador y metadata con joblib.
+    """Serializa el pipeline completo y metadata con joblib.
+
+    El bundle contiene:
+        - pipeline: Pipeline sklearn completo (InfinityReplacer → NaNImputer → FeatureScaler → RF)
+        - feature_columns: Lista de nombres de features
+        - classes: Mapeo de etiquetas numéricas a texto
+        - metrics: Métricas de evaluación (si se proveen)
 
     Args:
-        clf: Clasificador entrenado.
-        scaler: Escalador ajustado.
+        pipeline: Pipeline entrenado.
         feature_cols: Lista de columnas de features.
+        metrics: Métricas del entrenamiento (opcional).
         path: Ruta de destino. None usa la ruta de config.
 
     Returns:
@@ -273,16 +356,16 @@ def export_model(
     path.parent.mkdir(parents=True, exist_ok=True)
 
     model_bundle = {
-        "classifier": clf,
-        "scaler": scaler,
+        "pipeline": pipeline,
         "feature_columns": feature_cols,
         "classes": {0: "Normal", 1: "Amenaza"},
+        "metrics": metrics,
     }
 
     try:
         joblib.dump(model_bundle, path)
         size_mb = path.stat().st_size / (1024 * 1024)
-        log.info("✅ Modelo exportado: %s (%.2f MB)", path, size_mb)
+        log.info("✅ Pipeline exportado: %s (%.2f MB)", path, size_mb)
         return path.resolve()
     except Exception as e:
         log.error("❌ Error exportando modelo: %s", e)
@@ -290,13 +373,13 @@ def export_model(
 
 
 def load_model(path: Path | None = None) -> dict:
-    """Carga un bundle de modelo previamente entrenado.
+    """Carga un bundle de pipeline previamente entrenado.
 
     Args:
         path: Ruta al archivo .joblib. None usa la ruta de config.
 
     Returns:
-        Diccionario con 'classifier', 'scaler', 'feature_columns', 'classes'.
+        Diccionario con 'pipeline', 'feature_columns', 'classes'.
 
     Raises:
         FileNotFoundError: Si el archivo no existe.
@@ -305,7 +388,7 @@ def load_model(path: Path | None = None) -> dict:
     if not path.exists():
         raise FileNotFoundError(f"Modelo no encontrado: {path}")
     bundle = joblib.load(path)
-    log.info("Modelo cargado desde %s", path)
+    log.info("Pipeline cargado desde %s", path)
     return bundle
 
 
@@ -316,16 +399,16 @@ def predict_flow(
     """Realiza predicción sobre un vector de features de un flujo.
 
     Args:
-        bundle: Bundle del modelo (dict con classifier, scaler, etc.).
-        flow_features: Vector numérico con las 10 features.
+        bundle: Bundle del pipeline (dict con pipeline, classes, etc.).
+        flow_features: Vector numérico con las 7 features.
 
     Returns:
         Tupla (etiqueta, confianza).
     """
     X = np.array(flow_features).reshape(1, -1)
-    X_scaled = bundle["scaler"].transform(X)
-    prediction = bundle["classifier"].predict(X_scaled)[0]
-    probabilities = bundle["classifier"].predict_proba(X_scaled)[0]
+    pipeline = bundle["pipeline"]
+    prediction = pipeline.predict(X)[0]
+    probabilities = pipeline.predict_proba(X)[0]
     confidence = float(np.max(probabilities))
     label = bundle["classes"].get(int(prediction), "Desconocido")
     return label, confidence
@@ -337,15 +420,17 @@ def predict_flow(
 
 
 def main() -> None:
-    """Flujo completo: genera datos → limpia → entrena → evalúa → exporta."""
+    """Flujo completo: genera datos → entrena pipeline → evalúa → exporta."""
     feature_cols = list(settings.ml.feature_columns)
 
     log.info("=" * 60)
-    log.info("  NIDS — Entrenamiento del Modelo Random Forest")
+    log.info("  NIDS — Entrenamiento del Pipeline ML")
+    log.info("  Pipeline: InfinityReplacer → NaNImputer → FeatureScaler → RF")
+    log.info("  Features: %d (%s)", len(feature_cols), ", ".join(feature_cols))
     log.info("=" * 60)
 
     # 1. Generar dataset sintético
-    log.info("\n📊 Fase 1: Generación de dataset sintético")
+    log.info("\n📊 Fase 1: Generación de dataset sintético (7 features)")
     try:
         df = generate_synthetic_dataset(random_state=settings.ml.random_state)
     except Exception as e:
@@ -361,32 +446,24 @@ def main() -> None:
     except Exception as e:
         log.warning("No se pudo guardar CSV: %s (continuando...)", e)
 
-    # 2. Limpiar datos
-    log.info("\n🧹 Fase 2: Limpieza de datos")
+    # 2. Entrenar pipeline (limpieza integrada en el pipeline)
+    log.info("\n🤖 Fase 2: Entrenamiento del pipeline ML")
     try:
-        df_clean = clean_data(df, feature_cols)
+        pipeline, metrics = train_model(df, feature_cols)
     except Exception as e:
-        log.error("Error limpiando datos: %s", e)
+        log.error("Error entrenando pipeline: %s", e)
         sys.exit(1)
 
-    # 3. Entrenar modelo
-    log.info("\n🤖 Fase 3: Entrenamiento del modelo")
+    # 3. Exportar pipeline
+    log.info("\n💾 Fase 3: Exportación del pipeline")
     try:
-        clf, scaler, metrics = train_model(df_clean, feature_cols)
+        export_model(pipeline, feature_cols, metrics)
     except Exception as e:
-        log.error("Error entrenando modelo: %s", e)
+        log.error("Error exportando pipeline: %s", e)
         sys.exit(1)
 
-    # 4. Exportar modelo
-    log.info("\n💾 Fase 4: Exportación del modelo")
-    try:
-        export_model(clf, scaler, feature_cols)
-    except Exception as e:
-        log.error("Error exportando modelo: %s", e)
-        sys.exit(1)
-
-    # 5. Verificar carga
-    log.info("\n🔍 Fase 5: Verificación de carga")
+    # 4. Verificar carga
+    log.info("\n🔍 Fase 4: Verificación de carga")
     try:
         bundle = load_model()
         dummy = [0.0] * len(feature_cols)
@@ -398,7 +475,7 @@ def main() -> None:
 
     log.info("\n" + "=" * 60)
     log.info("  ✅ Entrenamiento finalizado exitosamente")
-    log.info("  Modelo: %s", settings.paths.trained_model)
+    log.info("  Pipeline: %s", settings.paths.trained_model)
     log.info("  Accuracy: %.4f | F1-Score: %.4f", metrics["accuracy"], metrics["f1_weighted"])
     log.info("=" * 60)
 
