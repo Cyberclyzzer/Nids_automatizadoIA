@@ -2,21 +2,30 @@
 main.py — Servidor FastAPI del NIDS.
 
 Endpoints REST:
-    GET  /api/status           — Estado del sistema
-    GET  /api/incidents        — Incidentes paginados
-    GET  /api/incidents/{id}   — Incidente individual
-    POST /api/scan             — Escaneo nmap bajo demanda
-    POST /api/sniffer/start    — Iniciar captura
-    POST /api/sniffer/stop     — Detener captura
+    GET  /api/status              — Estado del sistema
+    GET  /api/incidents           — Incidentes paginados (con filtro)
+    GET  /api/incidents/{id}      — Incidente individual
+    GET  /api/incidents/export    — Exportar incidentes (CSV)
+    GET  /api/stats               — Estadísticas para dashboard analítico
+    POST /api/scan                — Escaneo nmap bajo demanda
+    POST /api/sniffer/start       — Iniciar captura
+    POST /api/sniffer/stop        — Detener captura
+
+Auth:
+    POST /api/auth/register       — Registro de usuario
+    POST /api/auth/login          — Login (retorna JWT)
+    GET  /api/auth/me             — Perfil del usuario autenticado
 
 WebSockets:
-    WS   /ws/alerts            — Stream de alertas en tiempo real
-    WS   /ws/telemetry         — Stream de métricas del sistema
+    WS   /ws/alerts               — Stream de alertas en tiempo real
+    WS   /ws/telemetry            — Stream de métricas del sistema
 """
 
 from __future__ import annotations
 
 import asyncio
+import csv
+import io
 import json
 import logging
 import math
@@ -28,7 +37,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 
 _ROOT = Path(__file__).resolve().parents[2]
 if str(_ROOT) not in sys.path:
@@ -52,6 +61,8 @@ from src.api.deps import (  # noqa: E402
     get_writer,
     get_uptime,
 )
+from src.api.database import get_database  # noqa: E402
+from src.api.auth import router as auth_router  # noqa: E402
 from src.network.sniffer import sniffer_active, check_scapy_available  # noqa: E402
 
 log = logging.getLogger(__name__)
@@ -63,7 +74,7 @@ log = logging.getLogger(__name__)
 app = FastAPI(
     title="NIDS — Network Intrusion Detection System",
     description="API REST para el Sistema Inteligente de Detección de Intrusiones IoT",
-    version="1.0.0",
+    version="2.0.0",
 )
 
 app.add_middleware(
@@ -74,10 +85,29 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Incluir router de autenticación
+app.include_router(auth_router)
+
 # Servir frontend estático
 _frontend_dir = _ROOT / "frontend"
 if _frontend_dir.exists():
     app.mount("/static", StaticFiles(directory=str(_frontend_dir)), name="static")
+
+
+# ╔══════════════════════════════════════════════════════════════╗
+# ║  STARTUP — Migración e inicialización de la BD               ║
+# ╚══════════════════════════════════════════════════════════════╝
+
+
+@app.on_event("startup")
+async def startup_event():
+    """Inicializa la base de datos y migra datos existentes del JSON."""
+    db = get_database()
+    json_path = settings.paths.alerts_json
+    migrated = db.migrate_from_json(json_path)
+    if migrated > 0:
+        log.info("🔄 Migrados %d registros de JSON a SQLite", migrated)
+    db.add_audit_log("SYSTEM_START", "Servidor NIDS iniciado")
 
 
 # ╔══════════════════════════════════════════════════════════════╗
@@ -128,19 +158,30 @@ async def root():
     return {"message": "NIDS API activa. Visita /docs para la documentación."}
 
 
+@app.get("/login", include_in_schema=False)
+async def login_page():
+    """Sirve la página de login."""
+    login_path = _frontend_dir / "login.html"
+    if login_path.exists():
+        return FileResponse(str(login_path))
+    return FileResponse(str(_frontend_dir / "index.html"))
+
+
 @app.get("/api/status", response_model=StatusResponse)
 async def get_status():
     """Estado general del sistema NIDS."""
     writer = get_writer()
     predictor = get_predictor()
-    stats = writer.stats
+    db = get_database()
+
+    db_stats = db.get_incident_stats()
 
     return StatusResponse(
         status="online",
         sniffer_active=sniffer_active.is_set(),
-        total_flows=stats["total_flows"],
-        total_threats=stats["total_threats"],
-        total_normal=stats["total_normal"],
+        total_flows=db_stats["total_flows"],
+        total_threats=db_stats["total_threats"],
+        total_normal=db_stats["total_normal"],
         uptime_seconds=round(get_uptime(), 1),
         model_loaded=predictor.is_loaded,
     )
@@ -150,13 +191,15 @@ async def get_status():
 async def get_incidents(
     page: int = Query(1, ge=1, description="Número de página (mínimo 1)"),
     size: int = Query(20, ge=1, le=100, description="Tamaño de página"),
+    filter: str = Query("all", description="Filtro: 'all', 'threats', 'normal'"),
 ):
-    """Lista paginada de incidentes (amenazas detectadas).
+    """Lista paginada de incidentes con filtro.
 
     Valida que page >= 1 (devuelve HTTP 422 si page < 1).
+    filter: 'all' (todos), 'threats' (solo amenazas), 'normal' (solo normales).
     """
-    writer = get_writer()
-    incidents, total = writer.get_incidents(page=page, size=size)
+    db = get_database()
+    incidents, total = db.get_incidents(page=page, size=size, filter_type=filter)
     total_pages = max(1, math.ceil(total / size))
 
     return IncidentListResponse(
@@ -168,19 +211,68 @@ async def get_incidents(
     )
 
 
+@app.get("/api/incidents/export")
+async def export_incidents(
+    format: str = Query("csv", description="Formato de exportación: 'csv'"),
+    filter: str = Query("all", description="Filtro: 'all', 'threats', 'normal'"),
+):
+    """Exporta todos los incidentes en CSV.
+
+    Retorna un archivo descargable con todos los incidentes.
+    """
+    db = get_database()
+    incidents = db.get_all_incidents_for_export(filter_type=filter)
+
+    if format == "csv":
+        output = io.StringIO()
+        if incidents:
+            fieldnames = [
+                "id", "timestamp", "src_ip", "dst_ip", "src_port", "dst_port",
+                "protocol", "proto_name", "duration", "orig_bytes", "resp_bytes",
+                "orig_pkts", "resp_pkts", "total_bytes", "total_pkts",
+                "prediction", "label", "confidence", "is_threat", "severity",
+                "recommendation",
+            ]
+            writer_csv = csv.DictWriter(output, fieldnames=fieldnames, extrasaction="ignore")
+            writer_csv.writeheader()
+            for inc in incidents:
+                writer_csv.writerow(inc)
+        else:
+            output.write("Sin incidentes registrados\n")
+
+        output.seek(0)
+        return StreamingResponse(
+            iter([output.getvalue()]),
+            media_type="text/csv",
+            headers={"Content-Disposition": "attachment; filename=nids_incidentes.csv"},
+        )
+
+    raise HTTPException(status_code=400, detail="Formato no soportado. Use 'csv'.")
+
+
 @app.get("/api/incidents/{incident_id}", response_model=IncidentResponse)
 async def get_incident(incident_id: int):
     """Obtiene un incidente específico por su ID.
 
     Devuelve HTTP 404 si el incidente no existe.
     """
-    writer = get_writer()
-    incident = writer.get_incident(incident_id)
+    db = get_database()
+    incident = db.get_incident_by_id(incident_id)
 
     if incident is None:
         raise HTTPException(status_code=404, detail=f"Incidente {incident_id} no encontrado")
 
     return IncidentResponse(**incident)
+
+
+@app.get("/api/stats")
+async def get_stats():
+    """Estadísticas detalladas para el dashboard analítico.
+
+    Incluye distribución de severidades, top IPs, timeline, etc.
+    """
+    db = get_database()
+    return db.get_incident_stats()
 
 
 @app.post("/api/scan", response_model=ScanResponse)
@@ -291,6 +383,9 @@ async def start_sniffer():
     # Esperar hasta que se active o timeout
     sniffer_active.wait(timeout=3.0)
 
+    db = get_database()
+    db.add_audit_log("SNIFFER_START", "Captura de tráfico iniciada")
+
     return SnifferCommandResponse(
         status="started",
         message="Sniffer iniciado en modo de captura real",
@@ -309,6 +404,9 @@ async def stop_sniffer():
         )
 
     sniffer_active.clear()
+
+    db = get_database()
+    db.add_audit_log("SNIFFER_STOP", "Captura de tráfico detenida")
 
     return SnifferCommandResponse(
         status="stopped",
@@ -332,17 +430,17 @@ async def websocket_alerts(websocket: WebSocket):
     log.info("🔌 WebSocket /ws/alerts: cliente conectado")
     try:
         # Monitorear nuevas alertas con contador monotónico
-        writer = get_writer()
-        last_seq = writer.threat_seq
+        db = get_database()
+        last_seq = db.get_threat_count()
 
         while True:
             await asyncio.sleep(settings.api.ws_broadcast_interval)
-            current_seq = writer.threat_seq
+            current_seq = db.get_threat_count()
 
             if current_seq > last_seq:
                 # Hay nuevas amenazas — obtener las últimas N (las más recientes)
                 new_count = current_seq - last_seq
-                incidents = writer.get_latest_threats(new_count)
+                incidents = db.get_latest_threats(new_count)
                 for inc in incidents:
                     try:
                         message = json.dumps({"type": "alert", "incident": inc})
@@ -368,17 +466,17 @@ async def websocket_telemetry(websocket: WebSocket):
     log.info("📊 WebSocket /ws/telemetry: cliente conectado")
     try:
         while True:
-            writer = get_writer()
             aggregator = get_aggregator()
-            stats = writer.stats
+            db = get_database()
+            db_stats = db.get_incident_stats()
 
             telemetry = TelemetryWSMessage(
                 sniffer_active=sniffer_active.is_set(),
                 total_packets=aggregator.total_packets,
                 active_flows=aggregator.active_flow_count,
-                total_flows=stats["total_flows"],
-                total_threats=stats["total_threats"],
-                total_normal=stats["total_normal"],
+                total_flows=db_stats["total_flows"],
+                total_threats=db_stats["total_threats"],
+                total_normal=db_stats["total_normal"],
             )
 
             try:

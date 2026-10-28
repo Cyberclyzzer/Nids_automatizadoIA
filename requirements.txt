@@ -18,6 +18,10 @@ uvicorn[standard]>=0.24.0
 pydantic>=2.5.0
 websockets>=12.0
 
+# Autenticación
+python-jose[cryptography]>=3.3.0
+passlib[bcrypt]>=1.7.4
+
 # Auditor de puertos
 python-nmap>=0.7.1
 
@@ -28,3 +32,4 @@ plotly>=5.18.0
 # Testing
 pytest>=7.4.0
 httpx>=0.25.0
+

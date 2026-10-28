@@ -358,6 +358,8 @@ class AlertWriter:
     def add_flow(self, flow: FlowRecord, label: str, confidence: float, prediction: int) -> dict:
         """Agrega un flujo analizado al registro.
 
+        Persiste tanto en JSON (legacy) como en SQLite (nuevo).
+
         Returns:
             El registro creado (con id asignado).
         """
@@ -384,7 +386,17 @@ class AlertWriter:
                 self._records = self._records[-self._max_records:]
 
         self._write_to_file()
+        self._save_to_db(record)
         return record
+
+    def _save_to_db(self, record: dict) -> None:
+        """Persiste el registro en la base de datos SQLite."""
+        try:
+            from src.api.database import get_database
+            db = get_database()
+            db.add_incident(record)
+        except Exception as e:
+            log.debug("Error guardando en BD (puede no estar inicializada): %s", e)
 
     def get_incident(self, incident_id: int) -> dict | None:
         """Obtiene un incidente por su ID."""

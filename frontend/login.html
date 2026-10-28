@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="NIDS — Iniciar sesión en el Sistema de Detección de Intrusiones">
+    <title>NIDS — Iniciar Sesión</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css">
+    <link rel="stylesheet" href="/static/login.css">
+</head>
+<body>
+    <!-- ═══════════ ANIMATED BACKGROUND ═══════════ -->
+    <div class="cyber-bg">
+        <div class="grid-overlay"></div>
+        <div class="particles" id="particles"></div>
+        <div class="scan-line"></div>
+    </div>
+
+    <!-- ═══════════ LOGIN CONTAINER ═══════════ -->
+    <main class="login-container">
+        <!-- Logo / Branding -->
+        <div class="brand-section">
+            <div class="shield-icon">
+                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="url(#shield-gradient)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <defs>
+                        <linearGradient id="shield-gradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" style="stop-color:#3B82F6"/>
+                            <stop offset="100%" style="stop-color:#8B5CF6"/>
+                        </linearGradient>
+                    </defs>
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                    <path d="M9 12l2 2 4-4" stroke="#10B981"/>
+                </svg>
+            </div>
+            <h1 class="brand-title">NIDS</h1>
+            <p class="brand-subtitle">Network Intrusion Detection System</p>
+        </div>
+
+        <!-- Login Form -->
+        <div class="glass-card login-card" id="login-form-card">
+            <div class="card-header">
+                <h2 id="form-title">Iniciar Sesión</h2>
+                <p id="form-desc" class="form-description">Accede al panel de operaciones de seguridad</p>
+            </div>
+
+            <form id="login-form" onsubmit="handleLogin(event)">
+                <div class="input-group">
+                    <label for="login-username">Usuario</label>
+                    <div class="input-wrapper">
+                        <svg class="input-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                        <input type="text" id="login-username" placeholder="Tu nombre de usuario" required autocomplete="username">
+                    </div>
+                </div>
+
+                <div class="input-group">
+                    <label for="login-password">Contraseña</label>
+                    <div class="input-wrapper">
+                        <svg class="input-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                        <input type="password" id="login-password" placeholder="Tu contraseña" required autocomplete="current-password">
+                        <button type="button" class="toggle-password" onclick="togglePassword('login-password', this)">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                        </button>
+                    </div>
+                </div>
+
+                <button type="submit" class="btn-submit" id="btn-login">
+                    <span class="btn-text">Iniciar Sesión</span>
+                    <span class="btn-loading hidden">
+                        <span class="spinner-sm"></span> Verificando...
+                    </span>
+                </button>
+            </form>
+
+            <!-- Register Form (hidden by default) -->
+            <form id="register-form" class="hidden" onsubmit="handleRegister(event)">
+                <div class="input-group">
+                    <label for="reg-fullname">Nombre Completo</label>
+                    <div class="input-wrapper">
+                        <svg class="input-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                        <input type="text" id="reg-fullname" placeholder="Juan Pérez">
+                    </div>
+                </div>
+
+                <div class="input-group">
+                    <label for="reg-username">Usuario</label>
+                    <div class="input-wrapper">
+                        <svg class="input-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
+                        <input type="text" id="reg-username" placeholder="juanperez" required minlength="3" autocomplete="username">
+                    </div>
+                </div>
+
+                <div class="input-group">
+                    <label for="reg-email">Email</label>
+                    <div class="input-wrapper">
+                        <svg class="input-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+                        <input type="email" id="reg-email" placeholder="juan@ejemplo.com" required autocomplete="email">
+                    </div>
+                </div>
+
+                <div class="input-group">
+                    <label for="reg-password">Contraseña</label>
+                    <div class="input-wrapper">
+                        <svg class="input-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                        <input type="password" id="reg-password" placeholder="Mínimo 6 caracteres" required minlength="6" autocomplete="new-password">
+                        <button type="button" class="toggle-password" onclick="togglePassword('reg-password', this)">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                        </button>
+                    </div>
+                </div>
+
+                <button type="submit" class="btn-submit" id="btn-register">
+                    <span class="btn-text">Crear Cuenta</span>
+                    <span class="btn-loading hidden">
+                        <span class="spinner-sm"></span> Registrando...
+                    </span>
+                </button>
+            </form>
+
+            <div class="form-footer">
+                <p id="toggle-text">
+                    ¿No tienes cuenta? 
+                    <a href="#" onclick="toggleForm(event)" id="toggle-link">Regístrate aquí</a>
+                </p>
+            </div>
+        </div>
+
+        <!-- Security Badges -->
+        <div class="security-badges">
+            <span class="sec-badge">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                Cifrado JWT
+            </span>
+            <span class="sec-badge">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#3B82F6" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                Hash Bcrypt
+            </span>
+            <span class="sec-badge">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8B5CF6" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+                Sesión Segura
+            </span>
+        </div>
+    </main>
+
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="/static/login.js"></script>
+</body>
+</html>
