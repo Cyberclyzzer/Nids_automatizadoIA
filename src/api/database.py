@@ -60,7 +60,7 @@ class Database:
         self._conn.execute("PRAGMA foreign_keys=ON")
         self._create_tables()
         self._initialized = True
-        log.info("✅ Base de datos SQLite inicializada: %s", self._db_path)
+        log.info(" Base de datos SQLite inicializada: %s", self._db_path)
 
     def _create_tables(self) -> None:
         """Crea las tablas si no existen."""
@@ -145,7 +145,7 @@ class Database:
             """)
 
             self._conn.commit()
-            log.info("📋 Tablas creadas/verificadas: users, incidents, audit_logs")
+            log.info(" Tablas creadas/verificadas: users, incidents, audit_logs")
 
     # ═══════════════════════════════════════════════
     # USUARIOS
@@ -250,32 +250,51 @@ class Database:
             return cursor.lastrowid
 
     def get_incidents(
-        self, page: int = 1, size: int = 20, filter_type: str = "all",
+        self,
+        page: int = 1,
+        size: int = 20,
+        filter_type: str = "all",
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> tuple[list[dict], int]:
-        """Obtiene incidentes paginados con filtro.
+        """Obtiene incidentes paginados con filtro de tipo y rango de fechas.
 
         Args:
             filter_type: 'all' | 'threats' | 'normal'
+            start_date: Fecha inicio en formato YYYY-MM-DD
+            end_date: Fecha fin en formato YYYY-MM-DD
 
         Returns:
             Tupla (lista_de_incidentes, total).
         """
-        where = ""
+        clauses = []
+        params: list = []
+
         if filter_type == "threats":
-            where = "WHERE is_threat = 1"
+            clauses.append("is_threat = 1")
         elif filter_type == "normal":
-            where = "WHERE is_threat = 0"
+            clauses.append("is_threat = 0")
+
+        if start_date:
+            clauses.append("timestamp >= ?")
+            params.append(f"{start_date}T00:00:00")
+
+        if end_date:
+            clauses.append("timestamp <= ?")
+            params.append(f"{end_date}T23:59:59.999999")
+
+        where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
 
         with self._conn_lock:
             total_row = self._conn.execute(
-                f"SELECT COUNT(*) FROM incidents {where}"
+                f"SELECT COUNT(*) FROM incidents {where}", params
             ).fetchone()
             total = total_row[0] if total_row else 0
 
             offset = (page - 1) * size
             rows = self._conn.execute(
                 f"SELECT * FROM incidents {where} ORDER BY id DESC LIMIT ? OFFSET ?",
-                (size, offset),
+                (*params, size, offset),
             ).fetchall()
 
             return [dict(r) for r in rows], total
@@ -297,17 +316,34 @@ class Database:
             ).fetchall()
             return [dict(r) for r in rows]
 
-    def get_all_incidents_for_export(self, filter_type: str = "all") -> list[dict]:
+    def get_all_incidents_for_export(
+        self,
+        filter_type: str = "all",
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> list[dict]:
         """Obtiene TODOS los incidentes (sin paginación) para exportación."""
-        where = ""
+        clauses = []
+        params: list = []
+
         if filter_type == "threats":
-            where = "WHERE is_threat = 1"
+            clauses.append("is_threat = 1")
         elif filter_type == "normal":
-            where = "WHERE is_threat = 0"
+            clauses.append("is_threat = 0")
+
+        if start_date:
+            clauses.append("timestamp >= ?")
+            params.append(f"{start_date}T00:00:00")
+
+        if end_date:
+            clauses.append("timestamp <= ?")
+            params.append(f"{end_date}T23:59:59.999999")
+
+        where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
 
         with self._conn_lock:
             rows = self._conn.execute(
-                f"SELECT * FROM incidents {where} ORDER BY id DESC"
+                f"SELECT * FROM incidents {where} ORDER BY id DESC", params
             ).fetchall()
             return [dict(r) for r in rows]
 
@@ -441,7 +477,7 @@ class Database:
             except Exception as e:
                 log.debug("Error migrando flujo: %s", e)
 
-        log.info("📦 Migrados %d registros de JSON a SQLite", count)
+        log.info(" Migrados %d registros de JSON a SQLite", count)
         return count
 
     def close(self) -> None:

@@ -81,40 +81,54 @@
         <div class="kpi-card group">
             <div class="kpi-header">
                 <p class="kpi-label">Flujos Analizados</p>
-                <button class="info-btn" onclick="showInfo('flows')">
+                <button class="info-btn" onclick="showInfo('flows')" title="Ver detalles">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
                 </button>
             </div>
             <p class="kpi-value text-blue" id="kpi-flows">0</p>
+            <p class="kpi-sublabel">Flujos de red bidireccionales</p>
         </div>
         <div class="kpi-card group">
             <div class="kpi-header">
                 <p class="kpi-label">Paquetes Capturados</p>
-                <button class="info-btn" onclick="showInfo('packets')">
+                <button class="info-btn" onclick="showInfo('packets')" title="Ver detalles">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
                 </button>
             </div>
             <p class="kpi-value text-purple" id="kpi-packets">0</p>
+            <p class="kpi-sublabel">Tráfico crudo capturado</p>
         </div>
         <div class="kpi-card group">
             <div class="kpi-header">
                 <p class="kpi-label">Alertas Maliciosas</p>
-                <button class="info-btn" onclick="showInfo('threats')">
+                <button class="info-btn" onclick="showInfo('threats')" title="Ver detalles">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
                 </button>
             </div>
             <p class="kpi-value text-red" id="kpi-threats">0</p>
+            <p class="kpi-sublabel">Amenazas detectadas ML</p>
+        </div>
+        <div class="kpi-card group">
+            <div class="kpi-header">
+                <p class="kpi-label">Tasa de Amenazas</p>
+                <button class="info-btn" onclick="showInfo('threat_rate')" title="Ver detalles">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                </button>
+            </div>
+            <p class="kpi-value text-green" id="kpi-threat-rate">0.0%</p>
+            <p class="kpi-sublabel">Proporción sobre el tráfico</p>
         </div>
         <div class="kpi-card group">
             <div class="kpi-header">
                 <p class="kpi-label">Sniffer</p>
-                <button class="info-btn" onclick="showInfo('sniffer')">
+                <button class="info-btn" onclick="showInfo('sniffer')" title="Ver detalles">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
                 </button>
             </div>
             <p class="kpi-value" id="kpi-sniffer">
                 <span class="text-muted">Inactivo</span>
             </p>
+            <p class="kpi-sublabel">Motor de captura Scapy</p>
         </div>
     </section>
 
@@ -150,21 +164,45 @@
             <div class="panel-header">
                 <h2 class="panel-title">Registro de Incidentes</h2>
                 <div class="panel-actions">
-                    <!-- Filtro -->
+                    <!-- Boton Actualizar en Tiempo Real -->
+                    <button onclick="refreshIncidents()" class="btn-primary" id="btn-refresh" title="Actualizar lista de incidentes ahora">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
+                        Actualizar
+                    </button>
+                    <!-- Toggle Auto-refresco -->
+                    <label class="auto-refresh-label" title="Actualizar lista automaticamente cada 5 segundos">
+                        <input type="checkbox" id="auto-refresh-toggle" onchange="toggleAutoRefresh(this.checked)">
+                        <span>Auto-refresco</span>
+                    </label>
+                    <!-- Filtro Tipo -->
                     <select id="incident-filter" class="select-control" onchange="loadIncidents(1)">
                         <option value="all">Todos los movimientos</option>
                         <option value="threats">Solo Amenazas</option>
                         <option value="normal">Solo Normales</option>
                     </select>
-                    <!-- Exportar -->
-                    <button onclick="exportIncidents('csv')" class="btn-secondary" id="btn-export-csv">
+                    <!-- Filtro Rapido Fecha -->
+                    <select id="incident-date-preset" class="select-control" onchange="applyDatePreset(this.value)">
+                        <option value="all">Todas las fechas</option>
+                        <option value="today">Hoy</option>
+                        <option value="7d">Ultimos 7 dias</option>
+                        <option value="30d">Ultimos 30 dias</option>
+                        <option value="custom">Rango personalizado...</option>
+                    </select>
+                    <!-- Contenedor Rango de Fechas -->
+                    <div id="custom-date-container" class="date-filter-group hidden">
+                        <input type="date" id="filter-date-start" class="input-control date-input" onchange="loadIncidents(1)" title="Fecha inicio">
+                        <span class="date-separator">a</span>
+                        <input type="date" id="filter-date-end" class="input-control date-input" onchange="loadIncidents(1)" title="Fecha fin">
+                    </div>
+                    <!-- Exportar CSV -->
+                    <button onclick="exportIncidents('csv')" class="btn-secondary" id="btn-export-csv" title="Exportar a archivo CSV">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                        Exportar CSV
+                        CSV
                     </button>
-                    <!-- Paginación -->
-                    <button onclick="loadIncidents(currentPage - 1)" class="btn-secondary" id="btn-prev">-> Anterior</button>
-                    <span class="page-info" id="page-info">Página 1</span>
-                    <button onclick="loadIncidents(currentPage + 1)" class="btn-secondary" id="btn-next">Siguiente -></button>
+                    <!-- Paginacion -->
+                    <button onclick="loadIncidents(currentPage - 1)" class="btn-secondary" id="btn-prev">Anterior</button>
+                    <span class="page-info" id="page-info">Pagina 1</span>
+                    <button onclick="loadIncidents(currentPage + 1)" class="btn-secondary" id="btn-next">Siguiente</button>
                 </div>
             </div>
             <div class="table-wrapper">
@@ -360,7 +398,11 @@
 
     <!-- ----------- FOOTER ----------- -->
     <footer class="app-footer">
-        NIDS — Sistema Inteligente de Detección de Intrusiones · Trabajo de Grado 2026
+        <span>NIDS — Sistema Inteligente de Detección de Intrusiones para IoT</span>
+        <span class="footer-separator">·</span>
+        <span>Trabajo de Grado 2026</span>
+        <span class="footer-separator">·</span>
+        <span class="footer-tech">Random Forest · Scapy Promiscuous Sniffer · FastAPI Real-Time</span>
     </footer>
 
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>

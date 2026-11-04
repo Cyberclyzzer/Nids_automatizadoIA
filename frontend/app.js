@@ -48,6 +48,210 @@ let alertCount = 0;
 
 let currentUser = null;
 
+// =========================================================================
+// PORT_SECURITY_GUIDE: Catálogo de Acciones y Configuración por Puerto IoT
+// =========================================================================
+const PORT_SECURITY_GUIDE = {
+    21: {
+        name: 'FTP (File Transfer)',
+        risk: 'high',
+        summary: 'Transmisión de credenciales y datos en texto plano.',
+        action: 'Deshabilitar FTP anónimo y migrar a SFTP (puerto 22) o FTPS con TLS.',
+        config: 'En Linux: sudo systemctl stop vsftpd && sudo systemctl disable vsftpd | Bloqueo firewall: netsh advfirewall firewall add rule name="Block_FTP_21" dir=in action=block protocol=TCP localport=21'
+    },
+    22: {
+        name: 'SSH (Secure Shell)',
+        risk: 'medium',
+        summary: 'Posible ataque de fuerza bruta o escaneo de llaves.',
+        action: 'Deshabilitar login de root, activar autenticación por claves y usar Fail2ban.',
+        config: 'En /etc/ssh/sshd_config: PermitRootLogin no & PasswordAuthentication no | Restringir por IP en firewall.'
+    },
+    23: {
+        name: 'Telnet (Remote Terminal)',
+        risk: 'critical',
+        summary: 'Protocolo obsoleto sin cifrado, objetivo primordial de botnets como Mirai.',
+        action: 'DESACTIVAR TELNET DE INMEDIATO. Reemplazar obligatoriamente por SSH cifrado.',
+        config: 'En Linux: sudo systemctl stop telnet.socket && sudo systemctl disable telnet.socket | En Windows: Disable-WindowsOptionalFeature -Online -FeatureName TelnetClient | Firewall: iptables -A INPUT -p tcp --dport 23 -j DROP'
+    },
+    25: {
+        name: 'SMTP (Mail Transfer)',
+        risk: 'high',
+        summary: 'Riesgo de Open Relay y emisión de spam/phishing.',
+        action: 'Deshabilitar retransmisión abierta, exigir autenticación SASL y habilitar TLS.',
+        config: 'En Postfix: smtpd_relay_restrictions = permit_mynetworks, reject_unauth_destination | Bloquear puerto 25 a IPs no autorizadas.'
+    },
+    53: {
+        name: 'DNS (Domain Name System)',
+        risk: 'low',
+        summary: 'Consultas de resolución de nombres o posible amplificación DNS.',
+        action: 'Deshabilitar recursión DNS abierta hacia el exterior. Usar DNS sobre HTTPS (DoH).',
+        config: 'En BIND (named.conf): allow-recursion { localhost; 192.168.0.0/16; }; | Configurar DNS seguro en router.'
+    },
+    80: {
+        name: 'HTTP (Web no seguro)',
+        risk: 'medium',
+        summary: 'Tráfico web no cifrado vulnerable a intercepción y robo de cookies/sesión.',
+        action: 'Redirigir todo el tráfico a HTTPS (443), configurar certificado SSL/TLS y cabecera HSTS.',
+        config: 'En Nginx: return 301 https://$host$request_uri; | En Apache: RewriteEngine On; RewriteRule ^(.*)$ https://%{HTTP_HOST}$1 [R=301,L]'
+    },
+    110: {
+        name: 'POP3 (Correo)',
+        risk: 'medium',
+        summary: 'Descarga de correos y contraseñas transmitidas en texto claro.',
+        action: 'Migrar al puerto seguro POP3S (puerto 995 con SSL/TLS) o IMAPS.',
+        config: 'Deshabilitar puerto 110 en servidor de correo. Exigir cifrado SSL/TLS obligatorio para todos los clientes.'
+    },
+    135: {
+        name: 'MSRPC (RPC Endpoint Mapper)',
+        risk: 'high',
+        summary: 'Servicio RPC de Windows objetivo frecuente de exploits de ejecución remota de código.',
+        action: 'Bloquear puerto 135 en el firewall perimetral y perfiles públicos de Windows.',
+        config: 'Firewall Windows: netsh advfirewall firewall add rule name="Block_MSRPC_135" dir=in action=block protocol=TCP localport=135'
+    },
+    139: {
+        name: 'NetBIOS (Session Service)',
+        risk: 'high',
+        summary: 'Protocolo de red heredado susceptible a envenenamiento y divulgación de información.',
+        action: 'Deshabilitar NetBIOS sobre TCP/IP en todas las interfaces de red.',
+        config: 'Configuración de adaptador de red -> Propiedades IPv4 -> Avanzadas -> WINS -> Seleccionar "Deshabilitar NetBIOS sobre TCP/IP".'
+    },
+    143: {
+        name: 'IMAP (Internet Message Access)',
+        risk: 'medium',
+        summary: 'Acceso a buzón de correo sin cifrado en tránsito.',
+        action: 'Exigir conexión IMAPS sobre TLS (puerto 993). Cerrar puerto 143 no seguro.',
+        config: 'En Dovecot: disable_plaintext_auth = yes & ssl = required | Bloquear puerto 143 en firewall perimetral.'
+    },
+        433: {
+        name: 'HTTPS / NNSP Seguro',
+        risk: 'low',
+        summary: 'Trafico cifrado seguro estandar. No constituye un vector de ataque.',
+        action: 'Trafico legitimo. No requiere bloqueo ni accion correctiva.',
+        config: 'No bloquear. Mantener operacion estandar de la red.'
+    },
+    443: {
+        name: 'HTTPS (Web Cifrado Seguro)',
+        risk: 'low',
+        summary: 'Trafico web cifrado seguro estandar. No constituye un vector de ataque.',
+        action: 'Trafico legitimo. No requiere bloqueo ni accion correctiva.',
+        config: 'Verificar certificado TLS valido y mantener protocolos seguros (TLS 1.2 o TLS 1.3).'
+    },
+    445: {
+        name: 'SMB / CIFS (Compartición de Archivos)',
+        risk: 'critical',
+        summary: 'Vector de propagación de ransomware y gusanos de red (EternalBlue, WannaCry, NotPetya).',
+        action: 'DESHABILITAR SMBv1 inmediatamente. Bloquear puerto 445 en firewall hacia el exterior.',
+        config: 'PowerShell Admin: Set-SmbServerConfiguration -EnableSMB1Protocol $false -Force | Bloquear en Firewall: netsh advfirewall firewall add rule name="Block_SMB_445" dir=in action=block protocol=TCP localport=445'
+    },
+    502: {
+        name: 'Modbus TCP (SCADA / Industrial IoT)',
+        risk: 'critical',
+        summary: 'Protocolo de automatización industrial sin autenticación ni cifrado, expone PLCs a manipulación física.',
+        action: 'AISLAR DE INMEDIATO EN VLAN INDUSTRIAL. Whitelist estricta de IPs de ingeniería/SCADA.',
+        config: 'Regla de Firewall: iptables -A INPUT -p tcp --dport 502 -s <IP_SCADA_AUTORIZADA> -j ACCEPT && iptables -A INPUT -p tcp --dport 502 -j DROP'
+    },
+    1433: {
+        name: 'Microsoft SQL Server',
+        risk: 'high',
+        summary: 'Base de datos expuesta a inyecciones, escaneos masivos y ataques de fuerza bruta al usuario sa.',
+        action: 'No exponer a Internet. Restringir a localhost o subred de servidores de aplicación.',
+        config: 'En SQL Server Configuration Manager: Configurar TCP/IP para escuchar solo en 127.0.0.1 | Firewall: permitir solo IP del backend.'
+    },
+    1883: {
+        name: 'MQTT (Broker IoT no cifrado)',
+        risk: 'high',
+        summary: 'Broker de telemetría IoT sin cifrado. Los sensores transmiten datos y credenciales legibles.',
+        action: 'Habilitar autenticación con credenciales fuertes y migrar a MQTT sobre TLS (puerto 8883).',
+        config: 'En mosquitto.conf: allow_anonymous false & password_file /etc/mosquitto/passwd | Para TLS: listener 8883 con certfile y keyfile.'
+    },
+    1900: {
+        name: 'UPnP / SSDP (Descubrimiento IoT)',
+        risk: 'high',
+        summary: 'Permite a dispositivos abrir puertos automáticamente en el router; abusado para ataques DDoS reflejados.',
+        action: 'Desactivar Universal Plug and Play (UPnP) en el router y dispositivos IoT.',
+        config: 'En el router: Administrador -> Configuración WAN/Red -> Desactivar UPnP | Firewall local: iptables -A INPUT -p udp --dport 1900 -j DROP'
+    },
+    3306: {
+        name: 'MySQL / MariaDB Database',
+        risk: 'high',
+        summary: 'Base de datos accesible externamente objetivo de extracción de datos y fuerza bruta root.',
+        action: 'Configurar bind-address a localhost. Acceso remoto únicamente a través de túnel SSH o VPN.',
+        config: 'En /etc/mysql/my.cnf: bind-address = 127.0.0.1 | Comando firewall: iptables -A INPUT -p tcp --dport 3306 ! -s 127.0.0.1 -j DROP'
+    },
+    3389: {
+        name: 'RDP (Remote Desktop Protocol)',
+        risk: 'critical',
+        summary: 'Escritorio Remoto de Windows expuesto a ataques de fuerza bruta persistente y vulnerabilidades críticas.',
+        action: 'NUNCA EXPONER RDP DIRECTAMENTE A INTERNET. Exigir VPN previa y activar Network Level Authentication (NLA).',
+        config: 'Habilitar NLA: Propiedades del sistema -> Acceso remoto -> Permitir solo conexiones con autenticación a nivel de red | Bloqueo: netsh advfirewall firewall set rule group="remote desktop" new enable=No'
+    },
+    5672: {
+        name: 'AMQP (RabbitMQ / Message Broker)',
+        risk: 'medium',
+        summary: 'Intercambio de mensajes de aplicaciones IoT en texto plano.',
+        action: 'Activar TLS (puerto 5671), deshabilitar usuario guest remoto y configurar vhosts aislados.',
+        config: 'En rabbitmq.conf: loopback_users.guest = true | ssl_listeners.default = 5671 con certificados TLS obligatorios.'
+    },
+    5683: {
+        name: 'CoAP (Constrained Application Protocol)',
+        risk: 'medium',
+        summary: 'Protocolo IoT sobre UDP vulnerable a suplantación y ataques de amplificación reflejada.',
+        action: 'Implementar CoAPS con DTLS en puerto 5684. Filtrar tráfico UDP entrante no autorizado.',
+        config: 'Configurar certificados PSK/X.509 en endpoints CoAP y descartar datagramas UDP no autenticados en el gateway.'
+    },
+    5900: {
+        name: 'VNC (Virtual Network Computing)',
+        risk: 'critical',
+        summary: 'Control remoto gráfico sin cifrado robusto por defecto, foco de escaneos automáticos de contraseña.',
+        action: 'Desactivar VNC externo o encapsularlo en un túnel SSH seguro (ssh -L 5901:localhost:5900).',
+        config: 'En el servidor VNC: Configurar solo interfaz de loopback (-localhost) | Firewall: Bloquear puerto 5900 TCP.'
+    },
+    6379: {
+        name: 'Redis In-Memory Data Store',
+        risk: 'high',
+        summary: 'Instancias Redis sin contraseña son tomadas en minutos para minería de criptomonedas o ransomware.',
+        action: 'Activar autenticación requirepass, activar protected-mode y enlazar únicamente a localhost.',
+        config: 'En redis.conf: bind 127.0.0.1 ::1 & protected-mode yes & requirepass "ContraseñaComplejaMuySegura123!"'
+    },
+    8080: {
+        name: 'HTTP-Alt / Proxies / Consolas Web',
+        risk: 'medium',
+        summary: 'Suele hospedar paneles de control administrativos sin HTTPS o proxies de desarrollo.',
+        action: 'Proteger con autenticación multifactor, cifrar con HTTPS y verificar que no exponga servicios internos.',
+        config: 'Configurar proxy reverso Nginx con SSL hacia el puerto 8080 o cerrar el puerto al tráfico de red externa.'
+    },
+    8883: {
+        name: 'MQTT Seguro (TLS)',
+        risk: 'low',
+        summary: 'Comunicación IoT cifrada con TLS. Operación adecuada.',
+        action: 'Monitorear fechas de expiración de certificados y auditar dispositivos conectados.',
+        config: 'Verificar compatibilidad con TLS 1.3 y rotar claves privadas anualmente.'
+    },
+    9200: {
+        name: 'Elasticsearch Cluster',
+        risk: 'high',
+        summary: 'Cluster de búsqueda expuesto a borrado de índices y robo de datos.',
+        action: 'Habilitar seguridad X-Pack, configurar autenticación con usuario/contraseña y enlazar a red privada.',
+        config: 'En elasticsearch.yml: xpack.security.enabled: true & network.host: 127.0.0.1'
+    }
+};
+
+/**
+ * Función auxiliar para obtener la guía de un puerto (o una genérica bien documentada)
+ */
+function getPortSecurityGuide(port) {
+    if (PORT_SECURITY_GUIDE[port]) {
+        return PORT_SECURITY_GUIDE[port];
+    }
+    return {
+        name: `Puerto ${port}`,
+        risk: 'medium',
+        summary: `Servicio en puerto TCP/UDP ${port}.`,
+        action: `Revisar qué proceso escucha en el puerto ${port}. Si no es indispensable para el sistema, deshabilitarlo o bloquearlo en el firewall.`,
+        config: `Comando para investigar: netstat -ano | findstr :${port} (Windows) o sudo ss -tulpn | grep :${port} (Linux)`
+    };
+}
+
 // âââââââââââââââââââââââââââââââââââââââââââââââ
 
 // AUTH — Check on load
@@ -345,39 +549,41 @@ function connectTelemetry() {
 }
 
 function updateKPIs(data) {
-
     animateCounter('kpi-flows', data.total_flows || 0);
-
     animateCounter('kpi-packets', data.total_packets || 0);
 
     const threats = data.total_threats || 0;
+    const flows = data.total_flows || 0;
 
     const threatsEl = document.getElementById('kpi-threats');
-
     animateCounter('kpi-threats', threats);
-
     if (threatsEl) {
-
         threatsEl.className = threats > 0 ? 'kpi-value text-red' : 'kpi-value text-green';
+    }
 
+    // Calcular y actualizar Tasa de Amenazas
+    const rateEl = document.getElementById('kpi-threat-rate');
+    if (rateEl) {
+        const rate = flows > 0 ? ((threats / flows) * 100).toFixed(1) : '0.0';
+        rateEl.textContent = rate + '%';
+        const numRate = parseFloat(rate);
+        if (numRate > 20) {
+            rateEl.className = 'kpi-value text-red';
+        } else if (numRate > 5) {
+            rateEl.className = 'kpi-value text-orange';
+        } else {
+            rateEl.className = 'kpi-value text-green';
+        }
     }
 
     const snifferEl = document.getElementById('kpi-sniffer');
-
     if (snifferEl) {
-
         if (data.sniffer_active) {
-
             snifferEl.innerHTML = '<span class="text-green">Activo</span>';
-
         } else {
-
             snifferEl.innerHTML = '<span class="text-muted">Inactivo</span>';
-
         }
-
     }
-
 }
 
 function animateCounter(elementId, targetValue) {
@@ -470,39 +676,56 @@ function connectAlerts() {
 
                 addToThreatFeed(data.incident);
 
-                // Toast notification
+                                // Toast notification — Solo alertas de ALTA PRIORIDAD (high y critical)
+                // Se ignoran low y medium. Puertos 443 y 433 son trafico web seguro (no son vector de ataque).
+                const severity = (data.incident.severity || 'low').toLowerCase();
+                const port = parseInt(data.incident.dst_port, 10);
 
-                const severity = data.incident.severity || 'low';
+                if (port === 443 || port === 433) {
+                    return;
+                }
 
-                const toastColors = { critical: '#EF4444', high: '#F97316', medium: '#F59E0B', low: '#3B82F6' };
+                if (severity === 'high' || severity === 'critical') {
+                    const guide = getPortSecurityGuide(port);
+                    const isCritical = severity === 'critical';
+                    const iconColor = isCritical ? '#EF4444' : '#F97316';
+                    const sevLabel = isCritical ? 'CRITICA' : 'ALTA';
+                    const shortAction = guide.action.length > 70 ? guide.action.substring(0, 67) + '...' : guide.action;
 
-                Swal.mixin({
+                    const toast = Swal.mixin({
+                        toast: true,
+                        position: 'top-end',
+                        showConfirmButton: false,
+                        showCloseButton: true,
+                        timer: 7000,
+                        timerProgressBar: true,
+                        background: '#0B1120',
+                        color: '#F1F5F9',
+                        customClass: {
+                            popup: 'swal2-toast-priority-high'
+                        },
+                        didOpen: (toastEl) => {
+                            toastEl.style.cursor = 'pointer';
+                            toastEl.onclick = (e) => {
+                                if (e.target.closest('.swal2-close')) return;
+                                showIncidentDetail(data.incident.id || 0, data.incident);
+                            };
+                        }
+                    });
 
-                    toast: true,
-
-                    position: 'top-end',
-
-                    showConfirmButton: false,
-
-                    timer: 4000,
-
-                    timerProgressBar: true,
-
-                    background: '#0F172A',
-
-                    color: '#E2E8F0',
-
-                    iconColor: toastColors[severity] || '#3B82F6',
-
-                }).fire({
-
-                    icon: severity === 'critical' || severity === 'high' ? 'error' : 'warning',
-
-                    title: `Amenaza ${severity.toUpperCase()}`,
-
-                    text: `${data.incident.src_ip} -> ${data.incident.dst_ip}:${data.incident.dst_port}`,
-
-                });
+                    toast.fire({
+                        icon: isCritical ? 'error' : 'warning',
+                        iconColor: iconColor,
+                        title: `<span style="font-size:0.88rem;font-weight:700;color:${iconColor};letter-spacing:0.5px;">AMENAZA ${sevLabel}: PUERTO ${port}</span>`,
+                        html: `
+                            <div style="font-size:0.8rem;text-align:left;line-height:1.5;color:#CBD5E1;margin-top:2px;">
+                                <div><b>${data.incident.src_ip}</b> -> <b>${data.incident.dst_ip}:${port}</b> (${guide.name})</div>
+                                <div style="color:#94A3B8;margin-top:3px;font-size:0.77rem;">Accion: ${shortAction}</div>
+                                <div style="color:#38BDF8;font-size:0.75rem;margin-top:5px;font-weight:600;text-decoration:underline;">Click aqui para ver diagnostico y solucion completa</div>
+                            </div>
+                        `
+                    });
+                }
 
             }
 
@@ -692,6 +915,74 @@ async function stopSniffer() {
 
 // âââââââââââââââââââââââââââââââââââââââââââââââ
 
+// =========================================================================
+// CONTROLES DE INCIDENTES: TIEMPO REAL Y FECHAS
+// =========================================================================
+
+let autoRefreshInterval = null;
+
+async function refreshIncidents() {
+    const btn = document.getElementById('btn-refresh');
+    if (btn) btn.classList.add('btn-spinning');
+    await loadIncidents(currentPage);
+    if (btn) {
+        setTimeout(() => btn.classList.remove('btn-spinning'), 450);
+    }
+}
+
+function toggleAutoRefresh(enabled) {
+    if (autoRefreshInterval) {
+        clearInterval(autoRefreshInterval);
+        autoRefreshInterval = null;
+    }
+    if (enabled) {
+        autoRefreshInterval = setInterval(() => {
+            const panel = document.getElementById('panel-incidents');
+            if (panel && !panel.classList.contains('hidden')) {
+                loadIncidents(currentPage);
+            }
+        }, 5000);
+    }
+}
+
+function applyDatePreset(preset) {
+    const startEl = document.getElementById('filter-date-start');
+    const endEl = document.getElementById('filter-date-end');
+    const customContainer = document.getElementById('custom-date-container');
+    if (!startEl || !endEl) return;
+
+    const today = new Date();
+    const toIsoDate = (d) => d.toISOString().split('T')[0];
+
+    if (preset === 'today') {
+        const str = toIsoDate(today);
+        startEl.value = str;
+        endEl.value = str;
+        if (customContainer) customContainer.classList.remove('hidden');
+    } else if (preset === '7d') {
+        const past = new Date();
+        past.setDate(today.getDate() - 7);
+        startEl.value = toIsoDate(past);
+        endEl.value = toIsoDate(today);
+        if (customContainer) customContainer.classList.remove('hidden');
+    } else if (preset === '30d') {
+        const past = new Date();
+        past.setDate(today.getDate() - 30);
+        startEl.value = toIsoDate(past);
+        endEl.value = toIsoDate(today);
+        if (customContainer) customContainer.classList.remove('hidden');
+    } else if (preset === 'custom') {
+        if (customContainer) customContainer.classList.remove('hidden');
+        return;
+    } else {
+        startEl.value = '';
+        endEl.value = '';
+        if (customContainer) customContainer.classList.add('hidden');
+    }
+
+    loadIncidents(1);
+}
+
 async function loadIncidents(page = 1) {
 
     if (page < 1) return;
@@ -699,14 +990,20 @@ async function loadIncidents(page = 1) {
     currentPage = page;
 
     const filter = document.getElementById('incident-filter')?.value || 'all';
+    const startDate = document.getElementById('filter-date-start')?.value || '';
+    const endDate = document.getElementById('filter-date-end')?.value || '';
 
     const tbody = document.getElementById('incidents-tbody');
 
-    tbody.innerHTML = '<tr><td colspan="9" class="empty-cell"><span class="spinner"></span> Cargando...</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="9" class="empty-cell"><span class="spinner"></span> Cargando incidentes...</td></tr>';
+
+    let url = `${API_BASE}/api/incidents?page=${page}&size=20&filter=${filter}`;
+    if (startDate) url += `&start_date=${encodeURIComponent(startDate)}`;
+    if (endDate) url += `&end_date=${encodeURIComponent(endDate)}`;
 
     try {
 
-        const res = await fetch(`${API_BASE}/api/incidents?page=${page}&size=20&filter=${filter}`);
+        const res = await fetch(url);
 
         const data = await res.json();
 
@@ -876,11 +1173,28 @@ async function showIncidentDetail(id, cachedInc = null) {
 
                     </div>
 
-                    ${inc.recommendation ? `<div style="background:rgba(239,68,68,0.06);border-left:3px solid ${sevColor};padding:0.8rem;border-radius:0 8px 8px 0;font-size:0.82rem;line-height:1.5;">
-
-                        <strong style="color:#F1F5F9;">Recomendación:</strong><br>${inc.recommendation}
-
+                    ${inc.recommendation ? `<div style="background:rgba(239,68,68,0.07);border-left:3px solid ${sevColor};padding:0.8rem;border-radius:0 8px 8px 0;font-size:0.82rem;line-height:1.55;margin-bottom:0.75rem;">
+                        <strong style="color:#F1F5F9;">[RECOMENDACION MODELO ML]</strong><br>${inc.recommendation}
                     </div>` : ''}
+                    ${(() => {
+                        const guide = getPortSecurityGuide(inc.dst_port);
+                        const badgeColor = guide.risk === 'critical' ? '#EF4444' : guide.risk === 'high' ? '#F97316' : guide.risk === 'medium' ? '#F59E0B' : '#3B82F6';
+                        return `
+                        <div style="background:rgba(15,23,42,0.7);border:1px solid rgba(255,255,255,0.08);border-left:4px solid ${badgeColor};border-radius:0 8px 8px 0;padding:0.85rem;margin-top:0.75rem;">
+                            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.4rem;">
+                                <strong style="color:#F1F5F9;font-size:0.88rem;">GUIA DEL PUERTO ${inc.dst_port} — ${guide.name}</strong>
+                                <span style="background:${badgeColor}22;color:${badgeColor};border:1px solid ${badgeColor}44;padding:2px 8px;border-radius:4px;font-size:0.72rem;font-weight:700;">RIESGO ${guide.risk.toUpperCase()}</span>
+                            </div>
+                            <div style="font-size:0.8rem;color:#94A3B8;margin-bottom:0.5rem;line-height:1.5;">${guide.summary}</div>
+                            <div style="background:rgba(249,115,22,0.08);padding:0.5rem 0.6rem;border-radius:6px;font-size:0.8rem;color:#F1F5F9;margin-bottom:0.5rem;line-height:1.5;">
+                                <strong style="color:#FDBA74;">[ACCION RECOMENDADA]</strong> ${guide.action}
+                            </div>
+                            <div style="background:rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.05);padding:0.5rem 0.6rem;border-radius:6px;font-family:'SF Mono','Fira Code',monospace;font-size:0.75rem;line-height:1.5;">
+                                <strong style="color:#38BDF8;display:block;margin-bottom:2px;">[CONFIGURACION TECNICA Y SOLUCION]</strong>
+                                <span style="color:#A7F3D0;word-break:break-all;">${guide.config}</span>
+                            </div>
+                        </div>`;
+                    })()}
 
                 </div>
 
@@ -915,6 +1229,8 @@ async function showIncidentDetail(id, cachedInc = null) {
 async function exportIncidents(format) {
 
     const filter = document.getElementById('incident-filter')?.value || 'all';
+    const startDate = document.getElementById('filter-date-start')?.value || '';
+    const endDate = document.getElementById('filter-date-end')?.value || '';
 
     Swal.fire({
 
@@ -936,7 +1252,10 @@ async function exportIncidents(format) {
 
     try {
 
-        const res = await fetch(`${API_BASE}/api/incidents/export?format=${format}&filter=${filter}`);
+        let exportUrl = `${API_BASE}/api/incidents/export?format=${format}&filter=${filter}`;
+        if (startDate) exportUrl += `&start_date=${encodeURIComponent(startDate)}`;
+        if (endDate) exportUrl += `&end_date=${encodeURIComponent(endDate)}`;
+        const res = await fetch(exportUrl);
 
         if (!res.ok) throw new Error('Export failed');
 
@@ -1059,32 +1378,31 @@ async function runScan() {
         results.innerHTML = data.hosts.map(host => {
 
             const portsHtml = host.open_ports && host.open_ports.length > 0
-
-                ? host.open_ports.map(p => `
-
-                    <div style="display:flex;align-items:center;justify-content:space-between;padding:0.4rem 0;border-bottom:1px solid rgba(255,255,255,0.03);">
-
-                        <div style="display:flex;align-items:center;gap:0.5rem;">
-
-                            <span class="risk-dot risk-${p.risk}"></span>
-
-                            <strong style="color:var(--text-primary)">${p.port}/${p.protocol}</strong>
-
-                            <span style="color:var(--text-secondary)">${p.service}</span>
-
+                ? host.open_ports.map(p => {
+                    const guide = getPortSecurityGuide(p.port);
+                    const riskColor = p.risk === 'critical' ? '#EF4444' : p.risk === 'high' ? '#F97316' : p.risk === 'medium' ? '#F59E0B' : '#3B82F6';
+                    return `
+                    <div class="port-card-guide" style="border-left: 3px solid ${riskColor};">
+                        <div class="port-guide-header">
+                            <div style="display:flex;align-items:center;gap:0.5rem;">
+                                <span class="risk-dot risk-${p.risk}"></span>
+                                <strong style="color:var(--text-primary);font-size:0.92rem;">${p.port}/${p.protocol}</strong>
+                                <span style="color:var(--text-secondary);font-size:0.85rem;">${p.service}</span>
+                                ${p.product ? `<span style="color:var(--text-dim);font-size:0.75rem;">(${p.product} ${p.version || ''})</span>` : ''}
+                            </div>
+                            <span class="severity-${p.risk}">${p.risk.toUpperCase()}</span>
                         </div>
-
-                        <div style="display:flex;align-items:center;gap:0.75rem;font-size:0.78rem;">
-
-                            <span style="color:var(--text-dim)">${p.version || ''} ${p.product || ''}</span>
-
-                            <span class="severity-${p.risk}">${p.risk}</span>
-
+                        <div class="port-guide-info">
+                            <div style="margin-bottom:0.35rem;">
+                                <strong style="color:#FDBA74;">[ACCION RECOMENDADA]</strong>
+                                <span style="color:#E2E8F0;"> ${guide.action}</span>
+                            </div>
+                            <div style="background:rgba(0,0,0,0.3);padding:0.4rem 0.5rem;border-radius:4px;font-family:'SF Mono','Fira Code',monospace;font-size:0.73rem;color:#A7F3D0;word-break:break-all;">
+                                <span style="color:#38BDF8;font-weight:600;">[CONFIGURACION] </span>${guide.config}
+                            </div>
                         </div>
-
-                    </div>
-
-                `).join('')
+                    </div>`;
+                }).join('')
 
                 : '<p style="color:var(--text-dim);font-size:0.85rem;">No se encontraron puertos IoT abiertos.</p>';
 
@@ -1171,11 +1489,12 @@ const INFO_DATA = {
     },
 
     sniffer: {
-
         title: 'Estado del Sniffer',
-
-        html: '<p>Indica si el motor de <strong>captura de paquetes</strong> (Scapy) está activo.</p><p style="margin-top:0.5rem;font-size:0.85rem;color:#64748B;">Cuando está activo, captura tráfico en modo promiscuo, agrupa paquetes en flujos con ventana deslizante y ejecuta inferencia ML en tiempo real.</p>',
-
+        html: '<p>Indica si el motor de <strong>captura de paquetes</strong> (Scapy) está activo en modo promiscuo.</p><p style="margin-top:0.5rem;font-size:0.85rem;color:#64748B;">Captura tráfico en tiempo real, agrupa paquetes en flujos con ventana deslizante y ejecuta inferencia con el modelo Random Forest.</p>',
+    },
+    threat_rate: {
+        title: 'Tasa de Amenazas de Red',
+        html: '<p>Porcentaje de flujos clasificados como <strong>amenaza maliciosa</strong> respecto al total de flujos procesados.</p><div style="margin-top:0.75rem;font-size:0.85rem;line-height:1.6;"><div><span style="color:#10B981;font-weight:600;">- &lt; 5% Normal:</span> Tráfico habitual de red.</div><div><span style="color:#F59E0B;font-weight:600;">- Entre 5% - 20% Moderado:</span> Actividad sospechosa o escaneos preliminares.</div><div><span style="color:#EF4444;font-weight:600;">- &gt; 20% Crítico:</span> Ataque activo en curso (fuerza bruta, botnet o denegación de servicio).</div></div>',
     },
 
     severity_dist: {
@@ -1190,7 +1509,7 @@ const INFO_DATA = {
 
         title: 'Top IPs Atacantes',
 
-        html: '<p>Ranking de las <strong>IPs de origen</strong> con mayor cantidad de flujos clasificados como amenazas.</p><p style="margin-top:0.5rem;font-size:0.85rem;color:#64748B;">ÃUtil para identificar hosts comprometidos o fuentes de ataque recurrentes en la red.</p>',
+        html: '<p>Ranking de las <strong>IPs de origen</strong> con mayor cantidad de flujos clasificados como amenazas.</p><p style="margin-top:0.5rem;font-size:0.85rem;color:#64748B;">Útil para identificar hosts comprometidos o fuentes de ataque recurrentes en la red.</p>',
 
     },
 
@@ -1858,7 +2177,7 @@ function animateGauge(ctx, w, h) {
 
     ctx.fillStyle = '#64748B';
 
-    ctx.fillText('ÃNDICE DE RIESGO', cx, cy - 4);
+    ctx.fillText('ÃÍNDICE DE RIESGO', cx, cy - 4);
 
     // Needle
 

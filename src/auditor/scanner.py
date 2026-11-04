@@ -75,7 +75,7 @@ class PortScanner:
         import nmap
         self._scanner = nmap.PortScanner()
         self._catalog = IOT_SERVICE_CATALOG
-        log.info("✅ PortScanner inicializado (nmap v%s)", ".".join(map(str, self._scanner.nmap_version())))
+        log.info(" PortScanner inicializado (nmap v%s)", ".".join(map(str, self._scanner.nmap_version())))
 
     def scan_host(self, target: str, ports: str | None = None) -> dict[str, Any]:
         """Escanea puertos de un host específico.
@@ -92,7 +92,7 @@ class PortScanner:
         ports = ports or settings.auditor.target_ports
         nmap_args = settings.auditor.nmap_args
 
-        log.info("🔍 Escaneando %s puertos=%s args='%s'", target, ports, nmap_args)
+        log.info(" Escaneando %s puertos=%s args='%s'", target, ports, nmap_args)
 
         try:
             self._scanner.scan(
@@ -145,7 +145,7 @@ class PortScanner:
 
             results["hosts"].append(host_info)
 
-        log.info("✅ Escaneo completado: %d hosts encontrados", len(results["hosts"]))
+        log.info(" Escaneo completado: %d hosts encontrados", len(results["hosts"]))
         return results
 
     def ping_sweep(self, subnet: str) -> dict[str, Any]:
@@ -157,7 +157,7 @@ class PortScanner:
         Returns:
             Diccionario con hosts activos encontrados.
         """
-        log.info("📡 Ping sweep en %s", subnet)
+        log.info(" Ping sweep en %s", subnet)
 
         try:
             self._scanner.scan(hosts=subnet, arguments="-sn")
@@ -181,7 +181,7 @@ class PortScanner:
             "hosts": active_hosts,
         }
 
-        log.info("✅ Ping sweep completado: %d hosts activos en %s", len(active_hosts), subnet)
+        log.info(" Ping sweep completado: %d hosts activos en %s", len(active_hosts), subnet)
         return result
 
     @staticmethod

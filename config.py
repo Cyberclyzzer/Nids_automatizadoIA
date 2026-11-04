@@ -143,11 +143,12 @@ IOT_SERVICE_CATALOG: dict[int, dict[str, str]] = {
     3306: {"service": "MySQL",        "risk": "high",     "description": "Base de datos MySQL"},
     # ── MEDIUM ──
     80:   {"service": "HTTP",         "risk": "medium",   "description": "Web sin cifrado"},
-    443:  {"service": "HTTPS",        "risk": "medium",   "description": "Web cifrado"},
     5672: {"service": "AMQP",         "risk": "medium",   "description": "Mensajería avanzada"},
     5683: {"service": "CoAP",         "risk": "medium",   "description": "Protocolo IoT constrained"},
     # ── LOW ──
     53:   {"service": "DNS",          "risk": "low",      "description": "Resolución de nombres"},
+    433:  {"service": "HTTPS/NNSP",   "risk": "low",      "description": "Tráfico cifrado seguro (no vector de ataque)"},
+    443:  {"service": "HTTPS",        "risk": "low",      "description": "Web cifrado seguro (no vector de ataque)"},
 }
 
 

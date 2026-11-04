@@ -268,7 +268,7 @@ class MLPredictor:
     def _load_model(self, path: Path) -> None:
         """Carga el bundle del pipeline."""
         if not path.exists():
-            log.error("❌ Modelo no encontrado: %s — Ejecuta: python train.py", path)
+            log.error(" Modelo no encontrado: %s — Ejecuta: python train.py", path)
             return
         try:
             bundle = joblib.load(path)
@@ -281,9 +281,9 @@ class MLPredictor:
                 self._scaler_legacy = bundle.get("scaler")
             self.classes = bundle.get("classes", self.classes)
             self._loaded = True
-            log.info("✅ Pipeline ML cargado desde %s", path)
+            log.info(" Pipeline ML cargado desde %s", path)
         except Exception as e:
-            log.error("❌ Error cargando pipeline: %s", e)
+            log.error(" Error cargando pipeline: %s", e)
 
     @property
     def is_loaded(self) -> bool:
@@ -363,6 +363,11 @@ class AlertWriter:
         Returns:
             El registro creado (con id asignado).
         """
+        # Puertos 443 (HTTPS) y 433 son tráfico seguro cifrado y no constituyen vector de ataque
+        if flow.dst_port in (443, 433):
+            prediction = 0
+            label = "Normal"
+
         record = {
             "id": self._next_id,
             **flow.to_dict(),
@@ -447,6 +452,10 @@ class AlertWriter:
         critical_ports = {23, 445, 502, 3389, 5900}
         high_ports = {21, 135, 139, 1433, 1883, 1900, 3306}
 
+        # Puertos 443 (HTTPS) y 433 son tráfico seguro cifrado y no constituyen vector de ataque
+        if dst_port in (443, 433):
+            return "low"
+
         if confidence >= 0.95 and dst_port in critical_ports:
             return "critical"
         elif confidence >= 0.90 or dst_port in critical_ports:
@@ -481,6 +490,8 @@ class AlertWriter:
             1883: f"Habilitar TLS en {service_name}; configurar autenticación con usuario/contraseña",
             1900: f"Deshabilitar {service_name} en dispositivos IoT expuestos a Internet",
             3306: f"Restringir acceso a {service_name} por IP; usar túnel SSH",
+            433:  f"Tráfico seguro {service_name}. No se considera vector de ataque",
+            443:  f"Tráfico seguro {service_name}. No se considera vector de ataque; mantener certificado TLS válido",
         }
 
         port_action = port_mitigations.get(dst_port, f"Revisar necesidad de {service_name} en la red")
@@ -557,8 +568,8 @@ def run_real_sniffer(predictor: MLPredictor, writer: AlertWriter, duration: int 
     """
     available, msg = check_scapy_available()
     if not available:
-        log.error("❌ %s", msg)
-        log.info("💡 Usa --simulate para ejecutar sin Scapy")
+        log.error(" %s", msg)
+        log.info(" Usa --simulate para ejecutar sin Scapy")
         sys.exit(1)
 
     from scapy.sendrecv import AsyncSniffer
@@ -571,10 +582,10 @@ def run_real_sniffer(predictor: MLPredictor, writer: AlertWriter, duration: int 
         try:
             from scapy.arch.windows import get_windows_if_list
             if not get_windows_if_list():
-                log.error("❌ Npcap no detectado. Descarga: https://npcap.com/")
+                log.error(" Npcap no detectado. Descarga: https://npcap.com/")
                 sys.exit(1)
         except Exception as e:
-            log.error("❌ Error verificando Npcap: %s", e)
+            log.error(" Error verificando Npcap: %s", e)
             sys.exit(1)
 
     aggregator = FlowAggregator()
@@ -592,12 +603,12 @@ def run_real_sniffer(predictor: MLPredictor, writer: AlertWriter, duration: int 
                     writer.add_flow(flow, label, confidence, pred)
                     if pred == 1:
                         log.warning(
-                            "🚨 AMENAZA: %s → %s:%d (confianza: %.1f%%)",
+                            " AMENAZA: %s → %s:%d (confianza: %.1f%%)",
                             flow.src_ip, flow.dst_ip, flow.dst_port, confidence * 100,
                         )
                     else:
                         log.info(
-                            "🟢 NORMAL:  %s → %s:%d [%s] (confianza: %.1f%%)",
+                            " NORMAL:  %s → %s:%d [%s] (confianza: %.1f%%)",
                             flow.src_ip, flow.dst_ip, flow.dst_port, flow.to_dict()["proto_name"], confidence * 100,
                         )
 
@@ -605,7 +616,7 @@ def run_real_sniffer(predictor: MLPredictor, writer: AlertWriter, duration: int 
                 if now - last_heartbeat >= 5.0:
                     last_heartbeat = now
                     log.info(
-                        "📡 [Escuchando] Paquetes: %d │ Flujos activos: %d │ Flujos guardados: %d",
+                        " [Escuchando] Paquetes: %d │ Flujos activos: %d │ Flujos guardados: %d",
                         aggregator.total_packets,
                         aggregator.active_flow_count,
                         writer.stats["total_flows"],
@@ -622,8 +633,8 @@ def run_real_sniffer(predictor: MLPredictor, writer: AlertWriter, duration: int 
     if settings.sniffer.interface:
         sniffer_kwargs["iface"] = settings.sniffer.interface
 
-    log.info("🔍 Iniciando captura en interfaz predeterminada...")
-    log.info("💡 Consejo: Abre páginas web o ejecuta 'ping google.com' para generar tráfico.")
+    log.info(" Iniciando captura en interfaz predeterminada...")
+    log.info(" Consejo: Abre páginas web o ejecuta 'ping google.com' para generar tráfico.")
     log.info("⏹ Presiona Ctrl+C para detener.")
     sniffer = AsyncSniffer(**sniffer_kwargs)
 
@@ -631,9 +642,9 @@ def run_real_sniffer(predictor: MLPredictor, writer: AlertWriter, duration: int 
         sniffer.start()
         # Bandera se activa DESPUÉS de que Scapy inicie con éxito
         sniffer_active.set()
-        log.info("✅ Sniffer activo (sniffer_active=True)")
+        log.info(" Sniffer activo (sniffer_active=True)")
     except Exception as e:
-        log.error("❌ Error iniciando Scapy: %s", e)
+        log.error(" Error iniciando Scapy: %s", e)
         # sniffer_active NO se activa si Scapy falla al arrancar
         return
 
@@ -657,17 +668,17 @@ def run_real_sniffer(predictor: MLPredictor, writer: AlertWriter, duration: int 
             writer.add_flow(flow, label, confidence, pred)
             if pred == 1:
                 log.warning(
-                    "🚨 AMENAZA: %s → %s:%d (confianza: %.1f%%)",
+                    " AMENAZA: %s → %s:%d (confianza: %.1f%%)",
                     flow.src_ip, flow.dst_ip, flow.dst_port, confidence * 100,
                 )
             else:
                 log.info(
-                    "🟢 NORMAL:  %s → %s:%d [%s] (confianza: %.1f%%)",
+                    " NORMAL:  %s → %s:%d [%s] (confianza: %.1f%%)",
                     flow.src_ip, flow.dst_ip, flow.dst_port, flow.to_dict()["proto_name"], confidence * 100,
                 )
 
         stats = writer.stats
-        log.info("📊 Resumen final: %d flujos procesados (%d amenazas, %d normales)", 
+        log.info(" Resumen final: %d flujos procesados (%d amenazas, %d normales)", 
                  stats["total_flows"], stats["total_threats"], stats["total_normal"])
 
 
@@ -695,7 +706,7 @@ def run_simulation(predictor: MLPredictor, writer: AlertWriter, duration: int = 
     normal_ports = [80, 443, 53, 8080, 993, 587, 5353]
     suspicious_ports = [23, 445, 1883, 3389, 5900, 4444, 6667, 31337]
 
-    log.info("🎮 Simulación iniciada (duración: %d s)", duration)
+    log.info(" Simulación iniciada (duración: %d s)", duration)
     sniffer_active.set()  # Marcar como activo para la API
     start_time = time.time()
     flow_count = 0
@@ -742,11 +753,11 @@ def run_simulation(predictor: MLPredictor, writer: AlertWriter, duration: int = 
 
             if pred == 1:
                 log.warning(
-                    "🚨 AMENAZA: %s → %s:%d [confianza: %.1f%%]",
+                    " AMENAZA: %s → %s:%d [confianza: %.1f%%]",
                     flow.src_ip, flow.dst_ip, flow.dst_port, confidence * 100,
                 )
             elif flow_count % 10 == 0:
-                log.info("✅ %d flujos | Amenazas: %d", flow_count, writer.stats["total_threats"])
+                log.info(" %d flujos | Amenazas: %d", flow_count, writer.stats["total_threats"])
 
             time.sleep(rng.uniform(0.5, 2.0))
     except KeyboardInterrupt:
@@ -756,10 +767,10 @@ def run_simulation(predictor: MLPredictor, writer: AlertWriter, duration: int = 
 
     stats = writer.stats
     log.info(
-        "📊 Resumen: %d flujos, %d amenazas, %d normales",
+        " Resumen: %d flujos, %d amenazas, %d normales",
         stats["total_flows"], stats["total_threats"], stats["total_normal"],
     )
-    log.info("💾 Resultados: %s", settings.paths.alerts_json)
+    log.info(" Resultados: %s", settings.paths.alerts_json)
 
 
 # ╔══════════════════════════════════════════════════════════════╗

@@ -106,7 +106,7 @@ async def startup_event():
     json_path = settings.paths.alerts_json
     migrated = db.migrate_from_json(json_path)
     if migrated > 0:
-        log.info("🔄 Migrados %d registros de JSON a SQLite", migrated)
+        log.info(" Migrados %d registros de JSON a SQLite", migrated)
     db.add_audit_log("SYSTEM_START", "Servidor NIDS iniciado")
 
 
@@ -192,14 +192,22 @@ async def get_incidents(
     page: int = Query(1, ge=1, description="Número de página (mínimo 1)"),
     size: int = Query(20, ge=1, le=100, description="Tamaño de página"),
     filter: str = Query("all", description="Filtro: 'all', 'threats', 'normal'"),
+    start_date: str | None = Query(None, description="Fecha de inicio (YYYY-MM-DD)"),
+    end_date: str | None = Query(None, description="Fecha de fin (YYYY-MM-DD)"),
 ):
-    """Lista paginada de incidentes con filtro.
+    """Lista paginada de incidentes con filtro por tipo y fechas.
 
     Valida que page >= 1 (devuelve HTTP 422 si page < 1).
     filter: 'all' (todos), 'threats' (solo amenazas), 'normal' (solo normales).
     """
     db = get_database()
-    incidents, total = db.get_incidents(page=page, size=size, filter_type=filter)
+    incidents, total = db.get_incidents(
+        page=page,
+        size=size,
+        filter_type=filter,
+        start_date=start_date,
+        end_date=end_date,
+    )
     total_pages = max(1, math.ceil(total / size))
 
     return IncidentListResponse(
@@ -215,13 +223,16 @@ async def get_incidents(
 async def export_incidents(
     format: str = Query("csv", description="Formato de exportación: 'csv'"),
     filter: str = Query("all", description="Filtro: 'all', 'threats', 'normal'"),
+    start_date: str | None = Query(None, description="Fecha de inicio (YYYY-MM-DD)"),
+    end_date: str | None = Query(None, description="Fecha de fin (YYYY-MM-DD)"),
 ):
-    """Exporta todos los incidentes en CSV.
-
-    Retorna un archivo descargable con todos los incidentes.
-    """
+    """Exporta todos los incidentes en CSV con filtros aplicados."""
     db = get_database()
-    incidents = db.get_all_incidents_for_export(filter_type=filter)
+    incidents = db.get_all_incidents_for_export(
+        filter_type=filter,
+        start_date=start_date,
+        end_date=end_date,
+    )
 
     if format == "csv":
         output = io.StringIO()
@@ -427,7 +438,7 @@ async def websocket_alerts(websocket: WebSocket):
     Envía cada nueva amenaza detectada a todos los clientes conectados.
     """
     await alerts_manager.connect(websocket)
-    log.info("🔌 WebSocket /ws/alerts: cliente conectado")
+    log.info(" WebSocket /ws/alerts: cliente conectado")
     try:
         # Monitorear nuevas alertas con contador monotónico
         db = get_database()
@@ -450,7 +461,7 @@ async def websocket_alerts(websocket: WebSocket):
                 last_seq = current_seq
 
     except WebSocketDisconnect:
-        log.info("🔌 WebSocket /ws/alerts: cliente desconectado")
+        log.info(" WebSocket /ws/alerts: cliente desconectado")
     finally:
         alerts_manager.disconnect(websocket)
 
@@ -463,7 +474,7 @@ async def websocket_telemetry(websocket: WebSocket):
     paquetes y amenazas.
     """
     await telemetry_manager.connect(websocket)
-    log.info("📊 WebSocket /ws/telemetry: cliente conectado")
+    log.info(" WebSocket /ws/telemetry: cliente conectado")
     try:
         while True:
             aggregator = get_aggregator()
@@ -487,6 +498,6 @@ async def websocket_telemetry(websocket: WebSocket):
             await asyncio.sleep(settings.api.ws_broadcast_interval)
 
     except WebSocketDisconnect:
-        log.info("📊 WebSocket /ws/telemetry: cliente desconectado")
+        log.info(" WebSocket /ws/telemetry: cliente desconectado")
     finally:
         telemetry_manager.disconnect(websocket)

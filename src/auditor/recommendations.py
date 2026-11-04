@@ -40,11 +40,12 @@ PORT_MITIGATIONS: dict[int, str] = {
     3306: "Restringir acceso a MySQL por IP. No exponer puerto público. Usar túnel SSH.",
     # Medium
     80:   "Migrar a HTTPS (puerto 443). Implementar HSTS y certificado TLS válido.",
-    443:  "Verificar certificado TLS válido. Deshabilitar protocolos obsoletos (TLS 1.0/1.1).",
     5672: "Habilitar TLS en AMQP. Configurar autenticación y vhosts independientes.",
     5683: "Implementar DTLS para CoAP. Restringir acceso a dispositivos autorizados.",
     # Low
     53:   "Configurar DNS sobre HTTPS (DoH) o DNS sobre TLS (DoT). Limitar consultas recursivas.",
+    433:  "Tráfico seguro estándar. No constituye un vector de ataque.",
+    443:  "Tráfico web seguro HTTPS. No constituye un vector de ataque. Mantener certificado TLS válido.",
 }
 
 # ──────────────────────────────────────────────

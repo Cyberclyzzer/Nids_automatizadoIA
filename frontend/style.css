@@ -342,17 +342,31 @@ body {
 .kpi-section {
     margin: 0 1.5rem 1.5rem;
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
     gap: 1rem;
 }
 
-@media (max-width: 1024px) {
+@media (max-width: 1300px) {
+    .kpi-section { grid-template-columns: repeat(3, 1fr); }
+}
+
+@media (max-width: 900px) {
     .kpi-section { grid-template-columns: repeat(2, 1fr); }
 }
 
 @media (max-width: 640px) {
     .kpi-section { grid-template-columns: 1fr; }
 }
+
+.kpi-sublabel {
+    font-size: 0.72rem;
+    color: var(--text-dim);
+    margin-top: 0.4rem;
+    font-weight: 500;
+    letter-spacing: 0.3px;
+}
+
+.text-orange { color: var(--orange); }
 
 .kpi-card {
     background: rgba(30, 41, 59, 0.45);
@@ -1199,4 +1213,162 @@ body {
     height: 11px;
     border-radius: 50%;
     flex-shrink: 0;
+}
+
+/* ═══════════════════════════════════════════════
+   MEJORAS VISUALES — NIDS SOC DASHBOARD PRO
+   ═══════════════════════════════════════════════ */
+
+/* ── Footer ── */
+.app-footer {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    background: rgba(15, 23, 42, 0.4);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    padding: 1rem 1.5rem;
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+}
+
+.footer-separator {
+    color: var(--text-dim);
+}
+
+.footer-tech {
+    color: var(--text-dim);
+    font-family: 'SF Mono', 'Fira Code', monospace;
+    font-size: 0.75rem;
+}
+
+/* ── Tarjetas de Puerto con Guía de Seguridad ── */
+.port-card-guide {
+    background: rgba(15, 23, 42, 0.5);
+    border-radius: var(--radius-sm);
+    padding: 0.75rem;
+    margin-bottom: 0.6rem;
+    border: 1px solid var(--border-subtle);
+    transition: var(--transition);
+}
+
+.port-card-guide:hover {
+    background: rgba(30, 41, 59, 0.5);
+    border-color: rgba(59, 130, 246, 0.25);
+}
+
+.port-guide-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.4rem;
+}
+
+.port-guide-info {
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+    line-height: 1.5;
+    padding-top: 0.4rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.04);
+}
+
+.port-guide-title {
+    color: var(--blue-light);
+    font-weight: 600;
+}
+
+/* ── Alertas y Modales SweetAlert2 ── */
+.swal2-toast {
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5) !important;
+    border: 1px solid rgba(239, 68, 68, 0.25) !important;
+}
+
+.swal2-html-container {
+    max-height: 65vh;
+    overflow-y: auto;
+}
+
+/* ── Header Sticky Polish ── */
+.header-bar {
+    position: sticky;
+    top: 0.75rem;
+    z-index: 50;
+    background: rgba(16, 24, 39, 0.75);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+}
+
+/* ── Navigation Tabs Polish ── */
+.tab-nav {
+    background: rgba(15, 23, 42, 0.4);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    padding: 0.35rem;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+}
+
+/* ── Polish para Alert Cards ── */
+.alert-card {
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.alert-card:hover {
+    transform: translateX(4px);
+    box-shadow: -4px 0 20px rgba(0, 0, 0, 0.35);
+}
+
+/* ── Controles de Incidentes: Refresco y Fechas ── */
+.auto-refresh-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+    cursor: pointer;
+    background: rgba(30, 41, 59, 0.4);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    padding: 0.45rem 0.75rem;
+    user-select: none;
+    transition: var(--transition);
+}
+
+.auto-refresh-label:hover {
+    background: rgba(30, 41, 59, 0.7);
+    border-color: rgba(59, 130, 246, 0.3);
+}
+
+.auto-refresh-label input[type="checkbox"] {
+    accent-color: var(--blue);
+    cursor: pointer;
+}
+
+.date-filter-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    background: rgba(15, 23, 42, 0.5);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    padding: 0.2rem 0.5rem;
+}
+
+.date-input {
+    padding: 0.35rem 0.5rem;
+    font-size: 0.8rem;
+    background: transparent;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.date-separator {
+    color: var(--text-dim);
+    font-size: 0.75rem;
+    font-weight: 500;
+}
+
+.btn-spinning svg {
+    animation: spin 0.6s linear infinite;
 }
