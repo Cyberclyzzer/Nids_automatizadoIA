@@ -258,7 +258,17 @@ async def export_incidents(
             headers={"Content-Disposition": "attachment; filename=nids_incidentes.csv"},
         )
 
-    raise HTTPException(status_code=400, detail="Formato no soportado. Use 'csv'.")
+    if format == "json":
+        return incidents
+
+    raise HTTPException(status_code=400, detail="Formato no soportado. Use 'csv' o 'json'.")
+
+
+@app.get("/api/incidents/stats")
+async def get_incidents_stats():
+    """Alias para obtener estadísticas consolidadas de incidentes."""
+    db = get_database()
+    return db.get_incident_stats()
 
 
 @app.get("/api/incidents/{incident_id}", response_model=IncidentResponse)

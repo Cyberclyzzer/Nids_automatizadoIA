@@ -186,8 +186,26 @@ class APIConfig:
     ws_broadcast_interval: float = float(os.environ.get("NIDS_WS_INTERVAL", "2.0"))
 
 
+# ╔══════════════════════════════════════════════════════════════╗
+# ║  BLOQUE 6: DATABASE (POSTGRESQL / SQLITE)                    ║
+# ╚══════════════════════════════════════════════════════════════╝
+
+
+@dataclass(frozen=True)
+class DatabaseConfig:
+    """Configuración del motor de persistencia relacional."""
+
+    engine: str = os.environ.get("NIDS_DB_ENGINE", "postgresql")
+    host: str = os.environ.get("NIDS_PG_HOST", "localhost")
+    port: int = int(os.environ.get("NIDS_PG_PORT", "5432"))
+    user: str = os.environ.get("NIDS_PG_USER", "postgres")
+    password: str = os.environ.get("NIDS_PG_PASSWORD", "123456")
+    dbname: str = os.environ.get("NIDS_PG_DB", "nids")
+    sqlite_path: Path = BASE_DIR / "data" / "nids.db"
+
+
 # ──────────────────────────────────────────────
-# Instancia global de configuración (5 bloques)
+# Instancia global de configuración (6 bloques)
 # ──────────────────────────────────────────────
 @dataclass(frozen=True)
 class Settings:
@@ -198,6 +216,7 @@ class Settings:
     sniffer: SnifferConfig = field(default_factory=SnifferConfig)
     auditor: AuditorConfig = field(default_factory=AuditorConfig)
     api: APIConfig = field(default_factory=APIConfig)
+    database: DatabaseConfig = field(default_factory=DatabaseConfig)
 
 
 settings = Settings()

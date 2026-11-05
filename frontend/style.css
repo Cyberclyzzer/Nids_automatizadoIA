@@ -1372,3 +1372,485 @@ body {
 .btn-spinning svg {
     animation: spin 0.6s linear infinite;
 }
+
+
+/* ==========================================================================
+   LIGHT / DARK THEME SYSTEM & TOGGLE BUTTON
+   ========================================================================== */
+
+.theme-toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.45rem 0.85rem;
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-xl);
+    color: var(--text-primary);
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: var(--transition);
+    user-select: none;
+}
+
+.theme-toggle-btn:hover {
+    background: var(--bg-card-hover);
+    border-color: var(--border-hover);
+    transform: translateY(-1px);
+}
+
+/* ==========================================================================
+   MODO CLARO REFINADO DE ALTA NITIDEZ Y CONTRASTE CORPORATIVO
+   ========================================================================== */
+
+[data-theme="light"] {
+    --bg-dark: #F1F5F9;
+    --bg-card: #FFFFFF;
+    --bg-card-hover: #F8FAFC;
+    --bg-input: #FFFFFF;
+    --border-subtle: #E2E8F0;
+    --border-hover: #CBD5E1;
+    --text-primary: #0F172A;
+    --text-secondary: #334155;
+    --text-muted: #64748B;
+    --text-dim: #94A3B8;
+    --shadow-card: 0 4px 16px rgba(0, 0, 0, 0.05);
+    --shadow-glow-blue: 0 4px 15px rgba(37, 99, 235, 0.12);
+}
+
+[data-theme="light"] body {
+    background: #F1F5F9 !important;
+    color: #334155 !important;
+}
+
+[data-theme="light"] .header-bar {
+    background: #FFFFFF !important;
+    border: 1px solid #E2E8F0 !important;
+    border-left: 4px solid var(--blue) !important;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.04) !important;
+}
+
+[data-theme="light"] .header-title {
+    color: #0F172A !important;
+}
+
+[data-theme="light"] .header-subtitle {
+    color: #64748B !important;
+}
+
+[data-theme="light"] .glass-card,
+[data-theme="light"] .panel-card {
+    background: #FFFFFF !important;
+    border: 1px solid #E2E8F0 !important;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04) !important;
+}
+
+[data-theme="light"] .panel-title {
+    color: #0F172A !important;
+}
+
+/* Tarjetas KPI en Modo Claro */
+[data-theme="light"] .kpi-card {
+    background: #FFFFFF !important;
+    border: 1px solid #E2E8F0 !important;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04) !important;
+}
+
+[data-theme="light"] .kpi-label {
+    color: #64748B !important;
+    font-weight: 600 !important;
+}
+
+[data-theme="light"] .kpi-sublabel {
+    color: #94A3B8 !important;
+}
+
+/* Barra de Navegación de Pestañas en Modo Claro */
+[data-theme="light"] .tab-nav {
+    background: #E2E8F0 !important;
+    border: 1px solid #CBD5E1 !important;
+    border-radius: 12px !important;
+    padding: 4px !important;
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.06) !important;
+    backdrop-filter: none !important;
+    gap: 4px !important;
+}
+
+[data-theme="light"] .tab-btn {
+    background: transparent !important;
+    border: 1px solid transparent !important;
+    color: #334155 !important;
+    font-weight: 600 !important;
+    border-radius: 8px !important;
+    padding: 0.55rem 1.2rem !important;
+    transition: all 0.18s ease-in-out !important;
+    opacity: 1 !important;
+}
+
+[data-theme="light"] .tab-btn svg {
+    stroke: #475569 !important;
+    transition: stroke 0.18s ease !important;
+}
+
+[data-theme="light"] .tab-btn:hover {
+    background: #FFFFFF !important;
+    color: #0F172A !important;
+    border-color: #CBD5E1 !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08) !important;
+    opacity: 1 !important;
+}
+
+[data-theme="light"] .tab-btn:hover svg {
+    stroke: #0F172A !important;
+}
+
+[data-theme="light"] .tab-btn.tab-active,
+[data-theme="light"] .tab-active {
+    background: #2563EB !important;
+    border: 1px solid #1D4ED8 !important;
+    color: #FFFFFF !important;
+    box-shadow: 0 2px 6px rgba(37, 99, 235, 0.35) !important;
+    font-weight: 700 !important;
+    opacity: 1 !important;
+}
+
+[data-theme="light"] .tab-btn.tab-active svg,
+[data-theme="light"] .tab-active svg {
+    stroke: #FFFFFF !important;
+}
+
+/* Botones en Modo Claro */
+[data-theme="light"] .btn-primary {
+    background: #2563EB !important;
+    color: #FFFFFF !important;
+    border: 1px solid #1D4ED8 !important;
+}
+
+[data-theme="light"] .btn-primary:hover {
+    background: #1D4ED8 !important;
+}
+
+[data-theme="light"] .btn-secondary {
+    background: #F1F5F9 !important;
+    color: #1E293B !important;
+    border: 1px solid #CBD5E1 !important;
+}
+
+[data-theme="light"] .btn-secondary:hover {
+    background: #E2E8F0 !important;
+}
+
+[data-theme="light"] .theme-toggle-btn {
+    background: #FFFFFF !important;
+    border: 1px solid #CBD5E1 !important;
+    color: #0F172A !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05) !important;
+}
+
+[data-theme="light"] .theme-toggle-btn:hover {
+    background: #F1F5F9 !important;
+    border-color: #94A3B8 !important;
+}
+
+[data-theme="light"] .info-btn {
+    color: #64748B !important;
+}
+
+[data-theme="light"] .info-btn:hover {
+    color: #1D4ED8 !important;
+}
+
+/* Tabla de Incidentes en Modo Claro */
+[data-theme="light"] .data-table thead tr {
+    background: #F8FAFC !important;
+    border-bottom: 2px solid #E2E8F0 !important;
+}
+
+[data-theme="light"] .data-table th {
+    color: #475569 !important;
+    font-weight: 700 !important;
+    border-bottom: 2px solid #E2E8F0 !important;
+}
+
+[data-theme="light"] .data-table td {
+    color: #0F172A !important;
+    border-bottom: 1px solid #E2E8F0 !important;
+}
+
+[data-theme="light"] .data-table tbody tr:hover {
+    background: #F8FAFC !important;
+}
+
+[data-theme="light"] .page-info {
+    color: #475569 !important;
+    font-weight: 600 !important;
+}
+
+/* Filtros y Selectores en Modo Claro */
+[data-theme="light"] .input-control,
+[data-theme="light"] .select-control {
+    background: #FFFFFF !important;
+    border: 1px solid #CBD5E1 !important;
+    color: #0F172A !important;
+}
+
+[data-theme="light"] .select-control option {
+    background: #FFFFFF !important;
+    color: #0F172A !important;
+}
+
+[data-theme="light"] .date-filter-group {
+    background: #F8FAFC !important;
+    border: 1px solid #CBD5E1 !important;
+}
+
+[data-theme="light"] .date-input {
+    border: 1px solid #CBD5E1 !important;
+    color: #0F172A !important;
+}
+
+[data-theme="light"] .date-separator {
+    color: #64748B !important;
+}
+
+[data-theme="light"] .auto-refresh-label {
+    background: #F8FAFC !important;
+    border: 1px solid #CBD5E1 !important;
+    color: #334155 !important;
+}
+
+/* Badges de Tipo y Severidad */
+[data-theme="light"] .type-threat {
+    background: #FEF2F2 !important;
+    color: #DC2626 !important;
+    border: 1px solid #FCA5A5 !important;
+}
+
+[data-theme="light"] .type-normal {
+    background: #F0FDF4 !important;
+    color: #16A34A !important;
+    border: 1px solid #86EFAC !important;
+}
+
+[data-theme="light"] .severity-critical {
+    background: #FEF2F2 !important;
+    color: #DC2626 !important;
+    border: 1px solid #FCA5A5 !important;
+}
+
+[data-theme="light"] .severity-high {
+    background: #FFF7ED !important;
+    color: #EA580C !important;
+    border: 1px solid #FDBA74 !important;
+}
+
+[data-theme="light"] .severity-medium {
+    background: #FFFBEB !important;
+    color: #D97706 !important;
+    border: 1px solid #FCD34D !important;
+}
+
+[data-theme="light"] .severity-low {
+    background: #EFF6FF !important;
+    color: #2563EB !important;
+    border: 1px solid #93C5FD !important;
+}
+
+/* Alertas en Tiempo Real */
+[data-theme="light"] .alerts-scroll {
+    background: #F8FAFC !important;
+    border: 1px solid #E2E8F0 !important;
+}
+
+[data-theme="light"] .alert-card {
+    background: #FFFFFF !important;
+    border: 1px solid #E2E8F0 !important;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04) !important;
+}
+
+[data-theme="light"] .alert-critical {
+    border-left: 4px solid #DC2626 !important;
+    background: #FEF2F2 !important;
+}
+
+[data-theme="light"] .alert-high {
+    border-left: 4px solid #EA580C !important;
+    background: #FFF7ED !important;
+}
+
+[data-theme="light"] .alert-medium {
+    border-left: 4px solid #D97706 !important;
+    background: #FFFBEB !important;
+}
+
+[data-theme="light"] .alert-low {
+    border-left: 4px solid #2563EB !important;
+    background: #EFF6FF !important;
+}
+
+[data-theme="light"] .alert-route {
+    color: #0F172A !important;
+}
+
+[data-theme="light"] .alert-time {
+    color: #64748B !important;
+}
+
+[data-theme="light"] .alert-details {
+    color: #475569 !important;
+}
+
+[data-theme="light"] .alert-rec {
+    background: #F1F5F9 !important;
+    color: #334155 !important;
+    border-top: 1px solid #E2E8F0 !important;
+}
+
+/* Analytics en Modo Claro */
+[data-theme="light"] .ranking-item {
+    background: #F8FAFC !important;
+    border: 1px solid #E2E8F0 !important;
+}
+
+[data-theme="light"] .ranking-item:hover {
+    background: #F1F5F9 !important;
+}
+
+[data-theme="light"] .ranking-pos {
+    color: #64748B !important;
+}
+
+[data-theme="light"] .ranking-label {
+    color: #0F172A !important;
+}
+
+[data-theme="light"] .ranking-count {
+    color: #1D4ED8 !important;
+}
+
+[data-theme="light"] .ranking-bar {
+    background: #E2E8F0 !important;
+}
+
+[data-theme="light"] .timeline-item {
+    border-bottom: 1px solid #E2E8F0 !important;
+}
+
+[data-theme="light"] .timeline-ips {
+    color: #0F172A !important;
+}
+
+[data-theme="light"] .timeline-time {
+    color: #64748B !important;
+}
+
+[data-theme="light"] .timeline-meta {
+    color: #475569 !important;
+}
+
+[data-theme="light"] .legend-label {
+    color: #334155 !important;
+}
+
+[data-theme="light"] .legend-value {
+    color: #0F172A !important;
+}
+
+/* Auditoría de Puertos en Modo Claro */
+[data-theme="light"] .scan-results {
+    background: #F8FAFC !important;
+    border: 1px solid #E2E8F0 !important;
+}
+
+[data-theme="light"] .port-card-guide {
+    background: #FFFFFF !important;
+    border: 1px solid #E2E8F0 !important;
+    color: #1E293B !important;
+}
+
+/* Menú de Usuario */
+[data-theme="light"] .user-btn {
+    background: #F8FAFC !important;
+    border: 1px solid #CBD5E1 !important;
+    color: #0F172A !important;
+}
+
+[data-theme="light"] .user-btn:hover {
+    background: #E2E8F0 !important;
+}
+
+[data-theme="light"] .user-dropdown {
+    background: #FFFFFF !important;
+    border: 1px solid #CBD5E1 !important;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1) !important;
+}
+
+[data-theme="light"] .dropdown-header {
+    border-bottom: 1px solid #E2E8F0 !important;
+}
+
+[data-theme="light"] .dropdown-username {
+    color: #0F172A !important;
+}
+
+[data-theme="light"] .dropdown-role {
+    color: #64748B !important;
+}
+
+[data-theme="light"] .dropdown-item {
+    color: #334155 !important;
+}
+
+[data-theme="light"] .dropdown-item:hover {
+    background: #F1F5F9 !important;
+}
+
+/* Footer en Modo Claro */
+[data-theme="light"] .app-footer {
+    background: #FFFFFF !important;
+    border-top: 1px solid #E2E8F0 !important;
+    color: #64748B !important;
+}
+
+[data-theme="light"] .footer-separator {
+    color: #CBD5E1 !important;
+}
+
+[data-theme="light"] .footer-tech {
+    color: #2563EB !important;
+}
+
+
+/* ==========================================================================
+   Media Print
+   ========================================================================== */
+
+@media print {
+    body {
+        background: #FFFFFF !important;
+        color: #000000 !important;
+        font-size: 10pt;
+    }
+
+    .header-bar, .tab-nav, .panel-actions, .app-footer, .user-menu, .theme-toggle-btn {
+        display: none !important;
+    }
+
+    .glass-card {
+        background: #FFFFFF !important;
+        border: 1px solid #CCCCCC !important;
+        box-shadow: none !important;
+    }
+
+    .data-table {
+        width: 100% !important;
+        border-collapse: collapse !important;
+    }
+
+    .data-table th, .data-table td {
+        border: 1px solid #DDDDDD !important;
+        color: #000000 !important;
+        padding: 6px !important;
+    }
+}

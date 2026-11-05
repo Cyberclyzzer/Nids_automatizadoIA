@@ -260,6 +260,8 @@ function getPortSecurityGuide(port) {
 
 document.addEventListener('DOMContentLoaded', () => {
 
+    initTheme();
+
     checkAuth();
 
 });
@@ -785,8 +787,13 @@ function addAlertCard(incident) {
 
             </div>
 
-            <span class="alert-time">${ts}</span>
-
+            <div style="display:flex;align-items:center;gap:0.5rem;">
+                <span class="alert-time">${ts}</span>
+                <button type="button" onclick="event.stopPropagation(); exportIncidentToPdf(${incident.id || 0})" title="Imprimir Reporte PDF" class="btn-secondary btn-sm" style="padding:0.2rem 0.45rem;font-size:0.72rem;display:inline-flex;align-items:center;gap:0.25rem;">
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                    PDF
+                </button>
+            </div>
         </div>
 
         <div class="alert-details">
@@ -1057,7 +1064,13 @@ async function loadIncidents(page = 1) {
 
                     <td>${severity ? `<span class="severity-${severity}">${severity.toUpperCase()}</span>` : '<span style="color:var(--text-dim)">—</span>'}</td>
 
-                </tr>
+                
+                    <td>
+                        <button type="button" onclick="event.stopPropagation(); exportIncidentToPdf(${inc.id})" class="btn-secondary btn-sm" title="Imprimir Reporte PDF de este incidente" style="padding:0.25rem 0.55rem;font-size:0.75rem;display:inline-flex;align-items:center;gap:0.3rem;">
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                            PDF
+                        </button>
+                    </td></tr>
 
             `;
 
@@ -1072,159 +1085,143 @@ async function loadIncidents(page = 1) {
 }
 
 async function showIncidentDetail(id, cachedInc = null) {
-
     try {
-
         let inc = cachedInc;
-
         if (!inc || !inc.src_ip) {
-
             const res = await fetch(`${API_BASE}/api/incidents/${id}`);
-
             if (!res.ok) {
-
-                Swal.fire({ icon: 'error', title: 'No encontrado', text: `Incidente #${id} no existe`, background: '#0F172A', color: '#E2E8F0', confirmButtonColor: '#3B82F6' });
-
+                const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+                Swal.fire({
+                    icon: 'error',
+                    title: 'No encontrado',
+                    text: `Incidente #${id} no existe`,
+                    background: isLight ? '#FFFFFF' : '#0F172A',
+                    color: isLight ? '#0F172A' : '#E2E8F0',
+                    confirmButtonColor: '#3B82F6'
+                });
                 return;
-
             }
-
             inc = await res.json();
-
         }
 
         const severity = inc.severity || 'N/A';
-
         const severityColors = { critical: '#EF4444', high: '#F97316', medium: '#F59E0B', low: '#3B82F6' };
-
         const sevColor = severityColors[severity] || '#64748B';
-
         const confidence = inc.confidence ? (inc.confidence * 100).toFixed(1) : '0.0';
 
-        Swal.fire({
+        const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+        const modalBg = isLight ? '#FFFFFF' : '#0F172A';
+        const modalColor = isLight ? '#0F172A' : '#E2E8F0';
+        const cardBg = isLight ? '#F8FAFC' : 'rgba(15,23,42,0.6)';
+        const cardSubBg = isLight ? '#F1F5F9' : 'rgba(15,23,42,0.4)';
+        const cardBorder = isLight ? '1px solid #E2E8F0' : '1px solid rgba(255,255,255,0.06)';
+        const labelCol = isLight ? '#475569' : '#64748B';
+        const valCol = isLight ? '#0F172A' : '#F1F5F9';
+        const codeBg = isLight ? '#0F172A' : '#0B1120';
+        const codeCol = '#E2E8F0';
+        const guideBg = isLight ? '#FFFBEB' : 'rgba(245,158,11,0.08)';
+        const guideBorder = isLight ? '#FDE68A' : 'rgba(245,158,11,0.25)';
+        const guideTitle = isLight ? '#92400E' : '#F59E0B';
+        const guideText = isLight ? '#78350F' : '#E2E8F0';
 
+        const result = await Swal.fire({
             title: `Incidente #${inc.id}`,
-
             html: `
-
-                <div style="text-align:left;font-size:0.9rem;color:#94A3B8;line-height:1.8;">
-
+                <div style="text-align:left;font-size:0.9rem;color:${labelCol};line-height:1.8;">
                     <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.8rem;margin-bottom:1rem;">
-
-                        <div style="background:rgba(15,23,42,0.6);padding:0.8rem;border-radius:8px;">
-
-                            <div style="font-size:0.7rem;text-transform:uppercase;color:#64748B;font-weight:600;">Origen</div>
-
-                            <div style="color:#F1F5F9;font-weight:600;font-size:1rem;">${inc.src_ip}:${inc.src_port}</div>
-
+                        <div style="background:${cardBg};padding:0.8rem;border-radius:8px;border:${cardBorder};">
+                            <div style="font-size:0.7rem;text-transform:uppercase;color:${labelCol};font-weight:600;">Origen</div>
+                            <div style="color:${valCol};font-weight:600;font-size:1rem;">${inc.src_ip}:${inc.src_port}</div>
                         </div>
-
-                        <div style="background:rgba(15,23,42,0.6);padding:0.8rem;border-radius:8px;">
-
-                            <div style="font-size:0.7rem;text-transform:uppercase;color:#64748B;font-weight:600;">Destino</div>
-
-                            <div style="color:#F1F5F9;font-weight:600;font-size:1rem;">${inc.dst_ip}:${inc.dst_port}</div>
-
+                        <div style="background:${cardBg};padding:0.8rem;border-radius:8px;border:${cardBorder};">
+                            <div style="font-size:0.7rem;text-transform:uppercase;color:${labelCol};font-weight:600;">Destino</div>
+                            <div style="color:${valCol};font-weight:600;font-size:1rem;">${inc.dst_ip}:${inc.dst_port}</div>
                         </div>
-
                     </div>
 
                     <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:0.5rem;margin-bottom:1rem;">
-
-                        <div style="background:rgba(15,23,42,0.4);padding:0.6rem;border-radius:6px;text-align:center;">
-
-                            <div style="font-size:0.68rem;color:#64748B;">PROTOCOLO</div>
-
-                            <div style="color:#F1F5F9;font-weight:700;">${inc.proto_name || 'TCP'}</div>
-
+                        <div style="background:${cardSubBg};padding:0.6rem;border-radius:6px;text-align:center;border:${cardBorder};">
+                            <div style="font-size:0.68rem;color:${labelCol};">PROTOCOLO</div>
+                            <div style="color:${valCol};font-weight:700;">${inc.proto_name || 'TCP'}</div>
                         </div>
-
-                        <div style="background:rgba(15,23,42,0.4);padding:0.6rem;border-radius:6px;text-align:center;">
-
-                            <div style="font-size:0.68rem;color:#64748B;">CONFIANZA</div>
-
-                            <div style="color:#F1F5F9;font-weight:700;">${confidence}%</div>
-
+                        <div style="background:${cardSubBg};padding:0.6rem;border-radius:6px;text-align:center;border:${cardBorder};">
+                            <div style="font-size:0.68rem;color:${labelCol};">SEVERIDAD</div>
+                            <div style="color:${sevColor};font-weight:700;text-transform:uppercase;">${severity}</div>
                         </div>
-
-                        <div style="background:rgba(15,23,42,0.4);padding:0.6rem;border-radius:6px;text-align:center;">
-
-                            <div style="font-size:0.68rem;color:#64748B;">SEVERIDAD</div>
-
-                            <div style="color:${sevColor};font-weight:700;">${severity.toUpperCase()}</div>
-
+                        <div style="background:${cardSubBg};padding:0.6rem;border-radius:6px;text-align:center;border:${cardBorder};">
+                            <div style="font-size:0.68rem;color:${labelCol};">CONFIANZA</div>
+                            <div style="color:${valCol};font-weight:700;">${confidence}%</div>
                         </div>
-
                     </div>
 
-                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem;margin-bottom:1rem;">
-
-                        <div><span style="color:#64748B;">Duración:</span> <strong style="color:#CBD5E1;">${inc.duration || 0}s</strong></div>
-
-                        <div><span style="color:#64748B;">Timestamp:</span> <strong style="color:#CBD5E1;">${inc.timestamp ? new Date(inc.timestamp).toLocaleString() : 'N/A'}</strong></div>
-
-                        <div><span style="color:#64748B;">Bytes (orig):</span> <strong style="color:#CBD5E1;">${(inc.orig_bytes || 0).toLocaleString()}</strong></div>
-
-                        <div><span style="color:#64748B;">Bytes (resp):</span> <strong style="color:#CBD5E1;">${(inc.resp_bytes || 0).toLocaleString()}</strong></div>
-
-                        <div><span style="color:#64748B;">Paquetes (orig):</span> <strong style="color:#CBD5E1;">${inc.orig_pkts || 0}</strong></div>
-
-                        <div><span style="color:#64748B;">Paquetes (resp):</span> <strong style="color:#CBD5E1;">${inc.resp_pkts || 0}</strong></div>
-
+                    <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:0.5rem;margin-bottom:1rem;">
+                        <div style="background:${cardSubBg};padding:0.6rem;border-radius:6px;border:${cardBorder};">
+                            <div style="font-size:0.68rem;color:${labelCol};">ORIGEN: BYTES / PKTS</div>
+                            <div style="color:${valCol};font-weight:600;">${(inc.orig_bytes || 0).toLocaleString()} B / ${(inc.orig_pkts || 0).toLocaleString()} pkts</div>
+                        </div>
+                        <div style="background:${cardSubBg};padding:0.6rem;border-radius:6px;border:${cardBorder};">
+                            <div style="font-size:0.68rem;color:${labelCol};">RESPUESTA: BYTES / PKTS</div>
+                            <div style="color:${valCol};font-weight:600;">${(inc.resp_bytes || 0).toLocaleString()} B / ${(inc.resp_pkts || 0).toLocaleString()} pkts</div>
+                        </div>
                     </div>
 
-                    ${inc.recommendation ? `<div style="background:rgba(239,68,68,0.07);border-left:3px solid ${sevColor};padding:0.8rem;border-radius:0 8px 8px 0;font-size:0.82rem;line-height:1.55;margin-bottom:0.75rem;">
-                        <strong style="color:#F1F5F9;">[RECOMENDACION MODELO ML]</strong><br>${inc.recommendation}
-                    </div>` : ''}
+                    <div style="background:${cardSubBg};padding:0.6rem;border-radius:6px;margin-bottom:1rem;border:${cardBorder};">
+                        <div style="font-size:0.68rem;color:${labelCol};">FECHA Y HORA (UTC)</div>
+                        <div style="color:${valCol};font-family:monospace;font-size:0.85rem;">${inc.timestamp || '--'}</div>
+                    </div>
+
                     ${(() => {
-                        const guide = getPortSecurityGuide(inc.dst_port);
-                        const badgeColor = guide.risk === 'critical' ? '#EF4444' : guide.risk === 'high' ? '#F97316' : guide.risk === 'medium' ? '#F59E0B' : '#3B82F6';
+                        const port = inc.dst_port || 0;
+                        const guide = getPortGuideForPdf(port);
                         return `
-                        <div style="background:rgba(15,23,42,0.7);border:1px solid rgba(255,255,255,0.08);border-left:4px solid ${badgeColor};border-radius:0 8px 8px 0;padding:0.85rem;margin-top:0.75rem;">
+                        <div style="margin-top:1rem;border-radius:8px;padding:0.9rem;background:${guideBg};border:1px solid ${guideBorder};">
                             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.4rem;">
-                                <strong style="color:#F1F5F9;font-size:0.88rem;">GUIA DEL PUERTO ${inc.dst_port} — ${guide.name}</strong>
-                                <span style="background:${badgeColor}22;color:${badgeColor};border:1px solid ${badgeColor}44;padding:2px 8px;border-radius:4px;font-size:0.72rem;font-weight:700;">RIESGO ${guide.risk.toUpperCase()}</span>
+                                <div style="font-size:0.85rem;font-weight:700;color:${guideTitle};">
+                                    GUIA DE SEGURIDAD: PUERTO ${port} (${guide.name})
+                                </div>
+                                <span style="font-size:0.65rem;text-transform:uppercase;font-weight:700;padding:2px 8px;border-radius:4px;background:#DC2626;color:#FFF;">
+                                    ${guide.risk}
+                                </span>
                             </div>
-                            <div style="font-size:0.8rem;color:#94A3B8;margin-bottom:0.5rem;line-height:1.5;">${guide.summary}</div>
-                            <div style="background:rgba(249,115,22,0.08);padding:0.5rem 0.6rem;border-radius:6px;font-size:0.8rem;color:#F1F5F9;margin-bottom:0.5rem;line-height:1.5;">
-                                <strong style="color:#FDBA74;">[ACCION RECOMENDADA]</strong> ${guide.action}
+                            <div style="font-size:0.8rem;color:${guideText};line-height:1.5;margin-bottom:0.6rem;">
+                                ${guide.summary}
                             </div>
-                            <div style="background:rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.05);padding:0.5rem 0.6rem;border-radius:6px;font-family:'SF Mono','Fira Code',monospace;font-size:0.75rem;line-height:1.5;">
-                                <strong style="color:#38BDF8;display:block;margin-bottom:2px;">[CONFIGURACION TECNICA Y SOLUCION]</strong>
-                                <span style="color:#A7F3D0;word-break:break-all;">${guide.config}</span>
+                            <div style="font-size:0.8rem;color:${guideTitle};font-weight:600;margin-bottom:0.5rem;">
+                                Accion recomendada: <span style="color:${guideText};font-weight:normal;">${guide.action}</span>
                             </div>
+                            <div style="font-size:0.75rem;color:${labelCol};font-weight:600;margin-bottom:0.3rem;">
+                                Configuracion recomendada:
+                            </div>
+                            <div style="background:${codeBg};color:${codeCol};padding:0.6rem;border-radius:6px;font-family:Consolas,monospace;font-size:0.75rem;line-height:1.4;white-space:pre-wrap;overflow-x:auto;">${guide.config}</div>
                         </div>`;
                     })()}
 
+                    <div style="margin-top:1.2rem;display:flex;justify-content:flex-end;gap:0.5rem;">
+                        <button type="button" onclick="exportIncidentToPdf(${inc.id})" style="background:#10B981;color:#FFFFFF;border:none;border-radius:6px;padding:0.5rem 1.1rem;font-weight:600;font-size:0.85rem;cursor:pointer;display:inline-flex;align-items:center;gap:0.4rem;">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                            Imprimir Reporte PDF
+                        </button>
+                    </div>
                 </div>
-
             `,
-
-            background: '#0F172A',
-
-            color: '#E2E8F0',
-
+            background: modalBg,
+            color: modalColor,
             confirmButtonColor: '#3B82F6',
-
             confirmButtonText: 'Cerrar',
-
+            showCancelButton: true,
+            cancelButtonText: 'Imprimir Reporte PDF',
+            cancelButtonColor: '#10B981',
             width: 600,
-
         });
 
+        if (result && result.dismiss === Swal.DismissReason.cancel) {
+            exportIncidentToPdf(inc);
+        }
     } catch (e) {
-
         console.error('Error loading incident:', e);
-
     }
-
 }
 
-// âââââââââââââââââââââââââââââââââââââââââââââââ
-
-// EXPORT
-
-// âââââââââââââââââââââââââââââââââââââââââââââââ
 
 async function exportIncidents(format) {
 
@@ -1721,20 +1718,15 @@ function drawSeverityDonut(dist) {
 
         });
 
-        // Center text
-
+        // Center text (Theme-aware)
+        const isLight = document.documentElement.getAttribute('data-theme') === 'light';
         ctx.font = '800 28px Inter';
-
-        ctx.fillStyle = '#F1F5F9';
-
+        ctx.fillStyle = isLight ? '#0F172A' : '#F1F5F9';
         ctx.textAlign = 'center';
-
         ctx.fillText(total.toLocaleString(), cx, cy - 2);
 
-        ctx.font = '500 11px Inter';
-
-        ctx.fillStyle = '#64748B';
-
+        ctx.font = '600 11px Inter';
+        ctx.fillStyle = isLight ? '#475569' : '#64748B';
         ctx.fillText('AMENAZAS', cx, cy + 18);
 
     }
@@ -1967,6 +1959,64 @@ let gaugeAnimId = null;
 
 let gaugeTargetAngle = 0;
 
+function getSystemRiskAssessment(stats) {
+    const dist = stats?.severity_distribution || {};
+    const total = (dist.critical || 0) * 4 + (dist.high || 0) * 3 +
+                  (dist.medium || 0) * 2 + (dist.low || 0) * 1;
+    const count = (dist.critical || 0) + (dist.high || 0) +
+                  (dist.medium || 0) + (dist.low || 0);
+    const raw = count > 0 ? total / (count * 4) : 0;
+    // Formula oficial del sistema (app.js): penalizacion +0.15 si hay incidentes criticos
+    const score = Math.min(1, raw + ((dist.critical || 0) > 0 ? 0.15 : 0));
+    const pct = Math.round(score * 100);
+
+    let level = 'BAJO';
+    let color = '#10B981';
+    let bg = '#DCFCE7';
+    let border = '#86EFAC';
+    let gradient = 'linear-gradient(90deg, #10B981, #34D399)';
+    let sublabel = 'Red operando normalmente. Amenazas menores detectadas.';
+
+    if (score === 0) {
+        level = 'SIN DATOS';
+        color = '#64748B';
+        bg = '#F1F5F9';
+        border = '#CBD5E1';
+        gradient = 'linear-gradient(90deg, #94A3B8, #CBD5E1)';
+        sublabel = 'No hay incidentes registrados.';
+    } else if (score < 0.25) {
+        level = 'BAJO';
+        color = '#10B981';
+        bg = '#DCFCE7';
+        border = '#86EFAC';
+        gradient = 'linear-gradient(90deg, #10B981, #34D399)';
+        sublabel = 'Red operando normalmente. Amenazas menores detectadas.';
+    } else if (score < 0.55) {
+        level = 'MEDIO';
+        color = '#F59E0B';
+        bg = '#FEF3C7';
+        border = '#FCD34D';
+        gradient = 'linear-gradient(90deg, #F59E0B, #B45309)';
+        sublabel = 'Actividad sospechosa detectada. Monitoreo recomendado.';
+    } else if (score < 0.80) {
+        level = 'ALTO';
+        color = '#F97316';
+        bg = '#FFEDD5';
+        border = '#FDBA74';
+        gradient = 'linear-gradient(90deg, #F97316, #C2410C)';
+        sublabel = 'Multiples amenazas activas. Se requiere atencion inmediata.';
+    } else {
+        level = 'CRITICO';
+        color = '#EF4444';
+        bg = '#FEE2E2';
+        border = '#FCA5A5';
+        gradient = 'linear-gradient(90deg, #EF4444, #991B1B)';
+        sublabel = 'Red comprometida. Accion urgente requerida.';
+    }
+
+    return { score, pct, level, color, bg, border, gradient, sublabel };
+}
+
 let gaugeCurrAngle = 0;
 
 function drawRiskGauge(stats) {
@@ -2163,21 +2213,16 @@ function animateGauge(ctx, w, h) {
 
     const pct = Math.round(gaugeCurrAngle * 100);
 
+    const isLightMode = document.documentElement.getAttribute('data-theme') === 'light';
     ctx.font = '800 42px Inter';
-
-    ctx.fillStyle = '#F1F5F9';
-
+    ctx.fillStyle = isLightMode ? '#0F172A' : '#F1F5F9';
     ctx.textAlign = 'center';
-
     ctx.textBaseline = 'middle';
-
     ctx.fillText(pct + '%', cx, cy - 28);
 
-    ctx.font = '500 11px Inter';
-
-    ctx.fillStyle = '#64748B';
-
-    ctx.fillText('ÃÍNDICE DE RIESGO', cx, cy - 4);
+    ctx.font = '600 11px Inter';
+    ctx.fillStyle = isLightMode ? '#475569' : '#94A3B8';
+    ctx.fillText('INDICE DE RIESGO', cx, cy - 4);
 
     // Needle
 
@@ -3111,3 +3156,959 @@ function addToThreatFeed(incident) {
 
 }
 
+
+
+// ==========================================================================
+// MODO CLARO / OSCURO (THEME MANAGEMENT)
+// ==========================================================================
+
+function initTheme() {
+    const savedTheme = localStorage.getItem('nids_theme') || 'dark';
+    setTheme(savedTheme);
+}
+
+function setTheme(theme) {
+    const isLight = theme === 'light';
+    if (isLight) {
+        document.documentElement.setAttribute('data-theme', 'light');
+    } else {
+        document.documentElement.removeAttribute('data-theme');
+    }
+    localStorage.setItem('nids_theme', theme);
+
+    // Refrescar graficos canvas de inmediato si estan visibles
+    if (document.getElementById('panel-analytics') && !document.getElementById('panel-analytics').classList.contains('hidden')) {
+        if (typeof loadAnalytics === 'function') loadAnalytics();
+    }
+
+    const sunIcon = document.getElementById('theme-icon-sun');
+    const moonIcon = document.getElementById('theme-icon-moon');
+    const label = document.getElementById('theme-toggle-text');
+
+    if (sunIcon && moonIcon && label) {
+        if (isLight) {
+            sunIcon.classList.remove('hidden');
+            moonIcon.classList.add('hidden');
+            label.textContent = 'Modo Oscuro';
+        } else {
+            sunIcon.classList.add('hidden');
+            moonIcon.classList.remove('hidden');
+            label.textContent = 'Modo Claro';
+        }
+    }
+}
+
+function toggleTheme() {
+    const currentTheme = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+    const nextTheme = currentTheme === 'light' ? 'dark' : 'light';
+    setTheme(nextTheme);
+}
+
+
+
+
+// ==========================================================================
+// MOTOR UNIFICADO DE IMPRESIÓN Y PDF EMPRESARIAL
+// ==========================================================================
+
+function openNativePrint(htmlContent) {
+    try { Swal.close(); } catch (_) {}
+
+    const oldIframe = document.getElementById('nids-print-iframe');
+    if (oldIframe && oldIframe.parentNode) oldIframe.parentNode.removeChild(oldIframe);
+
+    const iframe = document.createElement('iframe');
+    iframe.id = 'nids-print-iframe';
+    iframe.style.position = 'fixed';
+    iframe.style.top = '0';
+    iframe.style.left = '0';
+    iframe.style.width = '100vw';
+    iframe.style.height = '100vh';
+    iframe.style.border = 'none';
+    iframe.style.zIndex = '-9999';
+    iframe.style.opacity = '0.01';
+    iframe.style.pointerEvents = 'none';
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentWindow.document;
+    doc.open();
+    doc.write(`
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <meta charset="utf-8">
+            <title>Reporte de Seguridad NIDS</title>
+            <style>
+                @page { size: A4; margin: 12mm 10mm; }
+                * { box-sizing: border-box; }
+                body { margin: 0; padding: 0; font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background: #FFF; color: #0F172A; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+                table { border-collapse: collapse; width: 100%; }
+                tr { page-break-inside: avoid; }
+                @media print {
+                    body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+                    .no-print { display: none !important; }
+                }
+            </style>
+        </head>
+        <body>
+            ${htmlContent}
+        </body>
+        </html>
+    `);
+    doc.close();
+
+    setTimeout(() => {
+        try {
+            iframe.contentWindow.focus();
+            iframe.contentWindow.print();
+        } catch (e) {
+            console.error('Error al invocar impresion nativa:', e);
+        }
+        setTimeout(() => {
+            if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+        }, 3000);
+    }, 450);
+}
+
+function downloadPdfDirect(htmlContent, filename) {
+    if (typeof html2pdf !== 'undefined' || window.html2pdf) {
+        const engine = window.html2pdf || html2pdf;
+
+        // Contenedor absolute para expandir el alto total sin ser recortado por viewport
+        const container = document.createElement('div');
+        container.id = 'nids-pdf-render-surface';
+        container.innerHTML = htmlContent;
+        container.style.position = 'absolute';
+        container.style.left = '0';
+        container.style.top = '0';
+        container.style.width = '820px';
+        container.style.background = '#FFFFFF';
+        container.style.color = '#0F172A';
+        container.style.zIndex = '9999';
+        container.style.opacity = '1';
+        container.style.visibility = 'visible';
+        container.style.pointerEvents = 'none';
+        document.body.appendChild(container);
+
+        Swal.fire({
+            title: 'Descargando PDF...',
+            text: 'Compilando documento empresarial...',
+            allowOutsideClick: false,
+            showConfirmButton: false,
+            didOpen: () => Swal.showLoading()
+        });
+
+        const opt = {
+            margin: [8, 8, 8, 8],
+            filename: filename,
+            image: { type: 'jpeg', quality: 0.98 },
+            html2canvas: {
+                scale: 2,
+                useCORS: true,
+                logging: false,
+                scrollY: 0,
+                scrollX: 0,
+                windowWidth: 850,
+                backgroundColor: '#FFFFFF'
+            },
+            jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+        };
+
+        let resolved = false;
+        const timer = setTimeout(() => {
+            if (!resolved) {
+                resolved = true;
+                if (container.parentNode) container.parentNode.removeChild(container);
+                Swal.close();
+                openNativePrint(htmlContent);
+            }
+        }, 5500);
+
+        try {
+            engine().set(opt).from(container).save().then(() => {
+                if (!resolved) {
+                    resolved = true;
+                    clearTimeout(timer);
+                    if (container.parentNode) container.parentNode.removeChild(container);
+                    Swal.close();
+                    Swal.fire({
+                        icon: 'success',
+                        title: 'PDF Descargado con Exito',
+                        text: 'El archivo PDF se ha descargado correctamente. Deseas tambien abrir la ventana de impresion?',
+                        showCancelButton: true,
+                        confirmButtonText: 'Imprimir',
+                        cancelButtonText: 'Cerrar',
+                        confirmButtonColor: '#2563EB',
+                        cancelButtonColor: '#64748B'
+                    }).then((r) => {
+                        if (r.isConfirmed) {
+                            openNativePrint(htmlContent);
+                        }
+                    });
+                }
+            }).catch(err => {
+                console.warn('html2pdf fallo, recurriendo a impresion nativa:', err);
+                if (!resolved) {
+                    resolved = true;
+                    clearTimeout(timer);
+                    if (container.parentNode) container.parentNode.removeChild(container);
+                    openNativePrint(htmlContent);
+                }
+            });
+        } catch (err) {
+            console.warn('Excepcion en html2pdf, recurriendo a impresion nativa:', err);
+            if (!resolved) {
+                resolved = true;
+                clearTimeout(timer);
+                if (container.parentNode) container.parentNode.removeChild(container);
+                openNativePrint(htmlContent);
+            }
+        }
+    } else {
+        openNativePrint(htmlContent);
+    }
+}
+
+function printDocumentReport(htmlContent, filename) {
+    Swal.fire({
+        title: 'Reporte NIDS Preparado',
+        text: 'Como deseas emitir el reporte institucional?',
+        icon: 'info',
+        showCancelButton: true,
+        confirmButtonText: 'Imprimir / Guardar como PDF',
+        cancelButtonText: 'Descargar archivo PDF directo',
+        confirmButtonColor: '#2563EB',
+        cancelButtonColor: '#10B981',
+        showCloseButton: true,
+        reverseButtons: true
+    }).then((choice) => {
+        if (choice.isConfirmed) {
+            openNativePrint(htmlContent);
+        } else if (choice.dismiss === Swal.DismissReason.cancel) {
+            downloadPdfDirect(htmlContent, filename);
+        }
+    });
+}
+
+function getPortGuideForPdf(port) {
+    if (typeof PORT_SECURITY_GUIDE !== 'undefined' && PORT_SECURITY_GUIDE[port]) {
+        return PORT_SECURITY_GUIDE[port];
+    }
+    return {
+        name: `Puerto ${port}`,
+        risk: 'medium',
+        summary: `Tráfico dirigido al puerto ${port}. Analice si corresponde a un servicio legítimo de red o vector de exploración.`,
+        action: `Verificar el servicio enlazado al puerto ${port} y bloquear tráfico no autorizado mediante reglas de firewall.`,
+        config: `# Inspeccionar proceso activo:
+netstat -tulnp | grep :${port}
+# Bloquear puerto con UFW:
+sudo ufw deny ${port}/tcp
+# Regla iptables:
+sudo iptables -A INPUT -p tcp --dport ${port} -j DROP`
+    };
+}
+
+function generateIncidentReportHtml(inc) {
+    const port = inc.dst_port || 0;
+    const guide = getPortGuideForPdf(port);
+    const severity = (inc.severity || 'low').toLowerCase();
+    const severityColors = {
+        critical: { text: '#B91C1C', bg: '#FEF2F2', border: '#FCA5A5' },
+        high: { text: '#C2410C', bg: '#FFF7ED', border: '#FDBA74' },
+        medium: { text: '#B45309', bg: '#FFFBEB', border: '#FCD34D' },
+        low: { text: '#1D4ED8', bg: '#EFF6FF', border: '#93C5FD' }
+    };
+    const sev = severityColors[severity] || severityColors.low;
+    const confidence = inc.confidence ? (inc.confidence * 100).toFixed(1) : '0.0';
+    const folio = `SEC-2026-INC-${String(inc.id || 1).padStart(6, '0')}`;
+    const userStr = localStorage.getItem('nids_user');
+    let analystName = 'Analista SOC';
+    let analystRole = 'analyst';
+    if (userStr) {
+        try {
+            const u = JSON.parse(userStr);
+            analystName = u.full_name || u.username || analystName;
+            analystRole = u.role || analystRole;
+        } catch (_) {}
+    }
+
+    return `
+    <div style="font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0F172A;background:#FFFFFF;padding:24px 30px;max-width:800px;margin:0 auto;box-sizing:border-box;">
+        <!-- Encabezado Institucional -->
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #0F172A;padding-bottom:12px;margin-bottom:16px;">
+            <div>
+                <div style="font-size:17px;font-weight:800;letter-spacing:0.5px;color:#0F172A;text-transform:uppercase;">
+                    NIDS SOC · REPORTE TÉCNICO DE INCIDENTE DE SEGURIDAD
+                </div>
+                <div style="font-size:11px;color:#475569;margin-top:2px;">
+                    Sistema Inteligente de Detección de Intrusiones para IoT · Trabajo de Grado 2026
+                </div>
+            </div>
+            <div style="text-align:right;">
+                <div style="display:inline-block;padding:2px 8px;background:#F1F5F9;border:1px solid #CBD5E1;border-radius:4px;font-size:10px;font-weight:700;color:#334155;">
+                    CONFIDENCIAL / USO INTERNO
+                </div>
+                <div style="font-size:10px;color:#64748B;margin-top:4px;font-family:monospace;font-weight:600;">
+                    FOLIO: ${folio}
+                </div>
+            </div>
+        </div>
+
+        <!-- Metadata y Resumen Ejecutivo -->
+        <table style="width:100%;border-collapse:collapse;margin-bottom:14px;font-size:11px;">
+            <tr>
+                <td style="padding:6px 10px;background:#F8FAFC;border:1px solid #E2E8F0;font-weight:700;width:22%;color:#475569;">ID INCIDENTE</td>
+                <td style="padding:6px 10px;border:1px solid #E2E8F0;font-weight:600;width:28%;">${inc.id || 'N/A'}</td>
+                <td style="padding:6px 10px;background:#F8FAFC;border:1px solid #E2E8F0;font-weight:700;width:22%;color:#475569;">FECHA Y HORA (UTC)</td>
+                <td style="padding:6px 10px;border:1px solid #E2E8F0;width:28%;">${inc.timestamp || new Date().toISOString()}</td>
+            </tr>
+            <tr>
+                <td style="padding:6px 10px;background:#F8FAFC;border:1px solid #E2E8F0;font-weight:700;color:#475569;">CLASIFICACIÓN</td>
+                <td style="padding:6px 10px;border:1px solid #E2E8F0;">
+                    <span style="display:inline-block;padding:2px 8px;border-radius:4px;font-weight:700;font-size:10px;background:${inc.is_threat ? '#FEF2F2' : '#F0FDF4'};color:${inc.is_threat ? '#B91C1C' : '#15803D'};border:1px solid ${inc.is_threat ? '#FCA5A5' : '#86EFAC'};">
+                        ${inc.is_threat ? 'AMENAZA CONFIRMADA' : 'TRÁFICO NORMAL'}
+                    </span>
+                </td>
+                <td style="padding:6px 10px;background:#F8FAFC;border:1px solid #E2E8F0;font-weight:700;color:#475569;">NIVEL DE SEVERIDAD</td>
+                <td style="padding:6px 10px;border:1px solid #E2E8F0;">
+                    <span style="font-weight:800;color:${sev.text};text-transform:uppercase;">${severity}</span>
+                </td>
+            </tr>
+            <tr>
+                <td style="padding:6px 10px;background:#F8FAFC;border:1px solid #E2E8F0;font-weight:700;color:#475569;">CONFIANZA DEL MODELO</td>
+                <td style="padding:6px 10px;border:1px solid #E2E8F0;font-weight:600;">${confidence}% (Random Forest)</td>
+                <td style="padding:6px 10px;background:#F8FAFC;border:1px solid #E2E8F0;font-weight:700;color:#475569;">ANALISTA RESPONSABLE</td>
+                <td style="padding:6px 10px;border:1px solid #E2E8F0;">${analystName} (${analystRole})</td>
+            </tr>
+        </table>
+
+        <!-- Vector de Red 5-Tuple -->
+        <div style="font-size:11px;font-weight:700;color:#0F172A;text-transform:uppercase;margin:12px 0 6px 0;border-left:3px solid #3B82F6;padding-left:8px;">
+            1. Perfil del Flujo de Red (Vector NetFlow 5-Tuple)
+        </div>
+        <table style="width:100%;border-collapse:collapse;margin-bottom:14px;font-size:11px;">
+            <tr style="background:#F1F5F9;">
+                <th style="padding:6px 10px;border:1px solid #CBD5E1;text-align:left;">PARÁMETRO</th>
+                <th style="padding:6px 10px;border:1px solid #CBD5E1;text-align:left;">EXTREMO ORIGEN</th>
+                <th style="padding:6px 10px;border:1px solid #CBD5E1;text-align:left;">EXTREMO DESTINO</th>
+                <th style="padding:6px 10px;border:1px solid #CBD5E1;text-align:left;">MÉTRICAS TÉCNICAS</th>
+            </tr>
+            <tr>
+                <td style="padding:6px 10px;border:1px solid #E2E8F0;font-weight:600;">Dirección IP</td>
+                <td style="padding:6px 10px;border:1px solid #E2E8F0;font-family:monospace;">${inc.src_ip || 'N/A'}</td>
+                <td style="padding:6px 10px;border:1px solid #E2E8F0;font-family:monospace;">${inc.dst_ip || 'N/A'}</td>
+                <td style="padding:6px 10px;border:1px solid #E2E8F0;">Protocolo: <b>${inc.proto_name || 'TCP'}</b> (IANA: ${inc.protocol || 6})</td>
+            </tr>
+            <tr>
+                <td style="padding:6px 10px;border:1px solid #E2E8F0;font-weight:600;">Puerto de Transporte</td>
+                <td style="padding:6px 10px;border:1px solid #E2E8F0;font-family:monospace;">${inc.src_port || 0}</td>
+                <td style="padding:6px 10px;border:1px solid #E2E8F0;font-family:monospace;font-weight:700;color:#B91C1C;">${inc.dst_port || 0} (${guide.name})</td>
+                <td style="padding:6px 10px;border:1px solid #E2E8F0;">Duración: ${Number(inc.duration || 0).toFixed(3)} s</td>
+            </tr>
+            <tr>
+                <td style="padding:6px 10px;border:1px solid #E2E8F0;font-weight:600;">Volumen de Tráfico</td>
+                <td style="padding:6px 10px;border:1px solid #E2E8F0;">${(inc.orig_bytes || 0).toLocaleString()} bytes (${inc.orig_pkts || 0} pkts)</td>
+                <td style="padding:6px 10px;border:1px solid #E2E8F0;">${(inc.resp_bytes || 0).toLocaleString()} bytes (${inc.resp_pkts || 0} pkts)</td>
+                <td style="padding:6px 10px;border:1px solid #E2E8F0;"><b>Total:</b> ${(inc.total_bytes || 0).toLocaleString()} bytes (${inc.total_pkts || 0} pkts)</td>
+            </tr>
+        </table>
+
+        <!-- Diagnóstico y Mitigación -->
+        <div style="font-size:11px;font-weight:700;color:#0F172A;text-transform:uppercase;margin:12px 0 6px 0;border-left:3px solid #F97316;padding-left:8px;">
+            2. Diagnóstico de Vulnerabilidad y Guía de Mitigación
+        </div>
+        <div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:6px;padding:9px 12px;margin-bottom:12px;font-size:10.5px;line-height:1.5;">
+            <div style="font-weight:700;color:#92400E;margin-bottom:3px;">DIAGNÓSTICO DEL VECTOR DE ATAQUE (PUERTO ${port} - ${guide.name}):</div>
+            <p style="color:#78350F;margin:0 0 6px 0;">${guide.summary}</p>
+            <div style="font-weight:700;color:#92400E;margin-bottom:2px;">ACCIÓN INMEDIATA REQUERIDA:</div>
+            <p style="color:#78350F;margin:0;">${guide.action}</p>
+        </div>
+
+        <!-- Comandos de Configuración y Remediación -->
+        <div style="font-size:11px;font-weight:700;color:#0F172A;text-transform:uppercase;margin:12px 0 6px 0;border-left:3px solid #10B981;padding-left:8px;">
+            3. Comandos de Contramedida y Hardening Técnico
+        </div>
+        <div style="background:#0F172A;color:#E2E8F0;border-radius:6px;padding:9px 12px;font-family:Consolas,monospace;font-size:10px;line-height:1.45;margin-bottom:18px;white-space:pre-wrap;">${guide.config}</div>
+
+        <!-- Pie de página formal SIN FIRMAS -->
+        <div style="font-size:8.5px;color:#94A3B8;text-align:center;margin-top:20px;border-top:1px solid #E2E8F0;padding-top:8px;">
+            Documento técnico generado automáticamente por NIDS IoT Dashboard · Motor PostgreSQL · Clasificador Random Forest
+        </div>
+    </div>
+    `;
+}
+
+async function exportIncidentToPdf(idOrInc, directInc = null) {
+    let inc = directInc;
+    if (!inc || !inc.src_ip) {
+        if (typeof idOrInc === 'object' && idOrInc !== null) {
+            inc = idOrInc;
+        } else {
+            try {
+                const res = await fetch(`${API_BASE}/api/incidents/${idOrInc}`);
+                if (!res.ok) throw new Error('Incidente no encontrado');
+                inc = await res.json();
+            } catch (e) {
+                console.error('Error fetching incident for PDF:', e);
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Error al exportar',
+                    text: 'No se pudo obtener la información del incidente para generar el PDF.',
+                    confirmButtonColor: '#3B82F6'
+                });
+                return;
+            }
+        }
+    }
+
+    const htmlContent = generateIncidentReportHtml(inc);
+    const filename = `Reporte_Incidente_${inc.id || 'NIDS'}_${(inc.src_ip || 'host').replace(/\./g, '-')}.pdf`;
+    printDocumentReport(htmlContent, filename);
+}
+
+async function exportIncidentsToPdf() {
+    const filter = document.getElementById('incident-filter')?.value || 'all';
+    const startDate = document.getElementById('filter-date-start')?.value || '';
+    const endDate = document.getElementById('filter-date-end')?.value || '';
+
+    Swal.fire({
+        title: 'Generando Reporte...',
+        text: 'Consultando incidentes y postura de seguridad en PostgreSQL...',
+        allowOutsideClick: false,
+        showConfirmButton: false,
+        didOpen: () => Swal.showLoading()
+    });
+
+    try {
+        let exportUrl = `${API_BASE}/api/incidents/export?format=json&filter=${filter}`;
+        if (startDate) exportUrl += `&start_date=${encodeURIComponent(startDate)}`;
+        if (endDate) exportUrl += `&end_date=${encodeURIComponent(endDate)}`;
+
+        const res = await fetch(exportUrl);
+        if (!res.ok) throw new Error('Error al consultar incidentes');
+        const incidents = await res.json();
+
+        // Consultar estadisticas globales para el nivel de riesgo y top puertos
+        let stats = null;
+        try {
+            let sRes = await fetch(`${API_BASE}/api/incidents/stats`);
+            if (!sRes.ok) sRes = await fetch(`${API_BASE}/api/stats`);
+            if (sRes.ok) stats = await sRes.json();
+        } catch (_) {}
+
+        const totalIncidents = incidents.length;
+        const totalThreats = incidents.filter(i => i.is_threat === 1).length;
+        const threatRate = totalIncidents > 0 ? ((totalThreats / totalIncidents) * 100).toFixed(1) : '0.0';
+
+        // Nivel Global de Riesgo tomando exactamente la formula y datos del sistema (60% ALTO)
+        const risk = getSystemRiskAssessment(stats || {
+            severity_distribution: {
+                critical: incidents.filter(i => i.severity === 'critical').length,
+                high: incidents.filter(i => i.severity === 'high').length,
+                medium: incidents.filter(i => i.severity === 'medium').length,
+                low: incidents.filter(i => i.severity === 'low').length,
+            }
+        });
+
+        // Top Puertos Objetivos
+        const topPortsList = stats?.top_target_ports || [];
+        const topPortsHtml = topPortsList.slice(0, 6).map((item, idx) => {
+            const port = item.dst_port || 0;
+            const count = item.count || 0;
+            const guide = getPortGuideForPdf(port);
+            const isSafe = (port === 443 || port === 433);
+            const badgeBg = isSafe ? '#DCFCE7' : '#FEE2E2';
+            const badgeColor = isSafe ? '#16A34A' : '#B91C1C';
+            const statusLabel = isSafe ? 'Trafico Seguro' : 'Vector IoT';
+            return `
+                <tr>
+                    <td style="padding:5px 8px;border:1px solid #CBD5E1;font-weight:700;color:#64748B;text-align:center;">#${idx + 1}</td>
+                    <td style="padding:5px 8px;border:1px solid #CBD5E1;font-family:monospace;font-weight:800;color:#0F172A;">${port}</td>
+                    <td style="padding:5px 8px;border:1px solid #CBD5E1;color:#1E293B;">${guide.name}</td>
+                    <td style="padding:5px 8px;border:1px solid #CBD5E1;text-align:center;">
+                        <span style="display:inline-block;padding:2px 6px;border-radius:4px;font-size:9px;font-weight:700;background:${badgeBg};color:${badgeColor};">${statusLabel}</span>
+                    </td>
+                    <td style="padding:5px 8px;border:1px solid #CBD5E1;text-align:right;font-weight:700;color:#2563EB;">${count.toLocaleString()}</td>
+                </tr>
+            `;
+        }).join('');
+
+        const rowsHtml = incidents.slice(0, 40).map(inc => {
+            const sev = inc.severity || 'low';
+            const sevColor = sev === 'critical' ? '#B91C1C' : sev === 'high' ? '#C2410C' : sev === 'medium' ? '#B45309' : '#1D4ED8';
+            return `
+                <tr>
+                    <td style="padding:5px 6px;border:1px solid #E2E8F0;font-size:9.5px;">${inc.id}</td>
+                    <td style="padding:5px 6px;border:1px solid #E2E8F0;font-size:9.5px;font-family:monospace;">${(inc.timestamp || '').slice(0, 19).replace('T', ' ')}</td>
+                    <td style="padding:5px 6px;border:1px solid #E2E8F0;font-size:9.5px;font-family:monospace;">${inc.src_ip}:${inc.src_port}</td>
+                    <td style="padding:5px 6px;border:1px solid #E2E8F0;font-size:9.5px;font-family:monospace;">${inc.dst_ip}:${inc.dst_port}</td>
+                    <td style="padding:5px 6px;border:1px solid #E2E8F0;font-size:9.5px;">${inc.proto_name || 'TCP'}</td>
+                    <td style="padding:5px 6px;border:1px solid #E2E8F0;font-size:9.5px;font-weight:700;color:${inc.is_threat ? '#B91C1C' : '#15803D'};">${inc.label}</td>
+                    <td style="padding:5px 6px;border:1px solid #E2E8F0;font-size:9.5px;">${inc.confidence ? (inc.confidence * 100).toFixed(1) + '%' : 'N/A'}</td>
+                    <td style="padding:5px 6px;border:1px solid #E2E8F0;font-size:9.5px;font-weight:800;color:${sevColor};text-transform:uppercase;">${sev}</td>
+                </tr>
+            `;
+        }).join('');
+
+        const reportHtml = `
+        <div style="font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0F172A;background:#FFFFFF;padding:24px 30px;max-width:850px;margin:0 auto;box-sizing:border-box;">
+            <!-- Encabezado Institucional -->
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #0F172A;padding-bottom:12px;margin-bottom:16px;">
+                <div>
+                    <div style="font-size:17px;font-weight:800;letter-spacing:0.5px;color:#0F172A;text-transform:uppercase;">
+                        NIDS SOC · REPORTE EJECUTIVO DE AUDITORIA DE INCIDENTES
+                    </div>
+                    <div style="font-size:11px;color:#475569;margin-top:2px;">
+                        Sistema Inteligente de Deteccion de Intrusiones para IoT · Monitoreo y Defensa Activa
+                    </div>
+                </div>
+                <div style="text-align:right;">
+                    <div style="display:inline-block;padding:2px 8px;background:#F1F5F9;border:1px solid #CBD5E1;border-radius:4px;font-size:10px;font-weight:700;color:#334155;">
+                        AUDITORIA OFICIAL
+                    </div>
+                    <div style="font-size:10px;color:#64748B;margin-top:4px;font-family:monospace;font-weight:600;">
+                        FECHA: ${new Date().toISOString().slice(0, 10)}
+                    </div>
+                </div>
+            </div>
+
+            <!-- Resumen Ejecutivo -->
+            <table style="width:100%;border-collapse:collapse;margin-bottom:14px;font-size:11px;">
+                <tr style="background:#F8FAFC;">
+                    <th style="padding:7px 10px;border:1px solid #CBD5E1;text-align:left;">TOTAL FLUJOS CONSULTADOS</th>
+                    <th style="padding:7px 10px;border:1px solid #CBD5E1;text-align:left;">AMENAZAS DETECTADAS</th>
+                    <th style="padding:7px 10px;border:1px solid #CBD5E1;text-align:left;">TASA DE AMENAZAS</th>
+                    <th style="padding:7px 10px;border:1px solid #CBD5E1;text-align:left;">RANGO TEMPORAL</th>
+                </tr>
+                <tr>
+                    <td style="padding:8px 10px;border:1px solid #E2E8F0;font-size:14px;font-weight:700;color:#2563EB;">${totalIncidents}</td>
+                    <td style="padding:8px 10px;border:1px solid #E2E8F0;font-size:14px;font-weight:700;color:#DC2626;">${totalThreats}</td>
+                    <td style="padding:8px 10px;border:1px solid #E2E8F0;font-size:14px;font-weight:700;color:#D97706;">${threatRate}%</td>
+                    <td style="padding:8px 10px;border:1px solid #E2E8F0;font-size:11px;">${startDate || 'Inicio'} a ${endDate || 'Actual'}</td>
+                </tr>
+            </table>
+
+            <!-- Nivel Global del Riesgo de la Red (Sincronizado al 100% con el sistema: ${risk.pct}%) -->
+            <div style="background:#F8FAFC;border:1px solid #CBD5E1;border-radius:8px;padding:12px 14px;margin-bottom:14px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                    <span style="font-size:11.5px;font-weight:800;color:#0F172A;text-transform:uppercase;letter-spacing:0.5px;">
+                        Nivel Global del Riesgo de la Red (Security Posture Index)
+                    </span>
+                    <span style="display:inline-block;padding:2px 10px;background:${risk.bg};color:${risk.color};border:1px solid ${risk.border};border-radius:6px;font-size:11.5px;font-weight:800;text-transform:uppercase;">
+                        ${risk.level} (${risk.pct}%)
+                    </span>
+                </div>
+                <div style="width:100%;height:8px;background:#E2E8F0;border-radius:4px;overflow:hidden;margin-bottom:6px;">
+                    <div style="width:${risk.pct}%;height:100%;background:${risk.gradient};border-radius:4px;"></div>
+                </div>
+                <div style="font-size:10px;color:#475569;display:flex;justify-content:space-between;">
+                    <span><b>Diagnostico del Sistema:</b> ${risk.sublabel}</span>
+                    <span style="font-family:monospace;color:#64748B;">Indice: ${risk.score.toFixed(3)} / 1.000</span>
+                </div>
+            </div>
+
+            ${topPortsHtml ? `
+            <!-- Top Puertos IoT Atacados -->
+            <div style="font-size:11px;font-weight:700;color:#0F172A;text-transform:uppercase;margin:12px 0 6px 0;border-left:3px solid #F97316;padding-left:8px;">
+                Top Puertos IoT Objetivos de Ataque
+            </div>
+            <table style="width:100%;border-collapse:collapse;margin-bottom:14px;font-size:10px;">
+                <thead>
+                    <tr style="background:#F1F5F9;color:#475569;">
+                        <th style="padding:5px 8px;border:1px solid #CBD5E1;text-align:center;">POS</th>
+                        <th style="padding:5px 8px;border:1px solid #CBD5E1;text-align:left;">PUERTO</th>
+                        <th style="padding:5px 8px;border:1px solid #CBD5E1;text-align:left;">SERVICIO / PROTOCOLO</th>
+                        <th style="padding:5px 8px;border:1px solid #CBD5E1;text-align:center;">CLASIFICACION</th>
+                        <th style="padding:5px 8px;border:1px solid #CBD5E1;text-align:right;">VOLUMEN ATAQUES</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${topPortsHtml}
+                </tbody>
+            </table>
+            ` : ''}
+
+            <!-- Tabla de Incidentes -->
+            <div style="font-size:11px;font-weight:700;color:#0F172A;text-transform:uppercase;margin:12px 0 6px 0;border-left:3px solid #3B82F6;padding-left:8px;">
+                Registro Detallado de Incidentes Auditados (${Math.min(totalIncidents, 40)} mostrados)
+            </div>
+            <table style="width:100%;border-collapse:collapse;margin-bottom:18px;">
+                <thead>
+                    <tr style="background:#F1F5F9;font-size:9.5px;color:#475569;">
+                        <th style="padding:5px 6px;border:1px solid #CBD5E1;text-align:left;">ID</th>
+                        <th style="padding:5px 6px;border:1px solid #CBD5E1;text-align:left;">FECHA/HORA</th>
+                        <th style="padding:5px 6px;border:1px solid #CBD5E1;text-align:left;">ORIGEN</th>
+                        <th style="padding:5px 6px;border:1px solid #CBD5E1;text-align:left;">DESTINO</th>
+                        <th style="padding:5px 6px;border:1px solid #CBD5E1;text-align:left;">PROTO</th>
+                        <th style="padding:5px 6px;border:1px solid #CBD5E1;text-align:left;">ETIQUETA</th>
+                        <th style="padding:5px 6px;border:1px solid #CBD5E1;text-align:left;">CONFIANZA</th>
+                        <th style="padding:5px 6px;border:1px solid #CBD5E1;text-align:left;">SEVERIDAD</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${rowsHtml}
+                </tbody>
+            </table>
+
+            <!-- Pie de pagina formal SIN FIRMAS -->
+            <div style="font-size:8.5px;color:#94A3B8;text-align:center;margin-top:20px;border-top:1px solid #E2E8F0;padding-top:8px;">
+                Exportado desde PostgreSQL NIDS Database · Sistema Inteligente de Deteccion de Intrusiones para IoT
+            </div>
+        </div>
+        `;
+
+        const filename = `Reporte_Auditoria_Incidentes_NIDS_${new Date().toISOString().slice(0, 10)}.pdf`;
+        printDocumentReport(reportHtml, filename);
+    } catch (e) {
+        console.error('Error generating incidents PDF:', e);
+        Swal.fire({
+            icon: 'error',
+            title: 'Error de exportacion',
+            text: 'Ocurrio un error al compilar el reporte PDF de incidentes.',
+            confirmButtonColor: '#3B82F6'
+        });
+    }
+}
+
+async function exportAnalyticsToPdf() {
+    Swal.fire({
+        title: 'Generando Reporte...',
+        text: 'Consultando metricas, postura de riesgo y timeline en PostgreSQL...',
+        allowOutsideClick: false,
+        showConfirmButton: false,
+        didOpen: () => Swal.showLoading()
+    });
+
+    try {
+        let res = await fetch(`${API_BASE}/api/incidents/stats`);
+        if (!res.ok) res = await fetch(`${API_BASE}/api/stats`);
+        if (!res.ok) throw new Error('Error al obtener estadisticas');
+        const stats = await res.json();
+
+        const totalFlows = stats.total_flows || 0;
+        const totalThreats = stats.total_threats || 0;
+        const totalNormal = stats.total_normal || 0;
+        const threatRate = totalFlows > 0 ? ((totalThreats / totalFlows) * 100).toFixed(1) : '0.0';
+
+        // 1. Calculo del Nivel Global del Riesgo de la Red (Sincronizado exactamente con el 60% ALTO del sistema)
+        const risk = getSystemRiskAssessment(stats);
+
+        // 2. Tabla de Distribucion de Severidad
+        const sevDist = stats.severity_distribution || {};
+        const sevOrder = [
+            { key: 'critical', label: 'Critico', color: '#B91C1C', bg: '#FEF2F2' },
+            { key: 'high', label: 'Alto', color: '#C2410C', bg: '#FFF7ED' },
+            { key: 'medium', label: 'Medio', color: '#B45309', bg: '#FFFBEB' },
+            { key: 'low', label: 'Bajo', color: '#1D4ED8', bg: '#EFF6FF' }
+        ];
+
+        const sevTableRows = sevOrder.map(s => {
+            const count = sevDist[s.key] || 0;
+            const pct = totalThreats > 0 ? ((count / totalThreats) * 100).toFixed(1) : '0.0';
+            return `
+                <tr>
+                    <td style="padding:6px 10px;border:1px solid #CBD5E1;font-weight:700;color:${s.color};text-transform:uppercase;">${s.label}</td>
+                    <td style="padding:6px 10px;border:1px solid #CBD5E1;font-weight:700;text-align:right;">${count.toLocaleString()}</td>
+                    <td style="padding:6px 10px;border:1px solid #CBD5E1;text-align:right;">${pct}%</td>
+                </tr>
+            `;
+        }).join('');
+
+        // 3. Top IPs Atacantes
+        const topIps = (stats.top_source_ips || []).slice(0, 10).map((item, idx) => {
+            const ip = item.src_ip || 'Desconocido';
+            const count = item.count || 0;
+            const pct = totalThreats > 0 ? ((count / totalThreats) * 100).toFixed(1) : '0.0';
+            return `
+                <tr>
+                    <td style="padding:5px 8px;border:1px solid #CBD5E1;font-weight:700;color:#64748B;width:10%;text-align:center;">#${idx + 1}</td>
+                    <td style="padding:5px 8px;border:1px solid #CBD5E1;font-family:monospace;font-weight:600;">${ip}</td>
+                    <td style="padding:5px 8px;border:1px solid #CBD5E1;text-align:right;font-weight:700;color:#2563EB;">${count.toLocaleString()}</td>
+                    <td style="padding:5px 8px;border:1px solid #CBD5E1;text-align:right;">${pct}%</td>
+                </tr>
+            `;
+        }).join('');
+
+        // 4. Top Puertos Atacados IoT
+        const topPorts = (stats.top_target_ports || []).slice(0, 10).map((item, idx) => {
+            const port = item.dst_port || 0;
+            const count = item.count || 0;
+            const guide = getPortGuideForPdf(port);
+            const pct = totalThreats > 0 ? ((count / totalThreats) * 100).toFixed(1) : '0.0';
+            const isSafe = (port === 443 || port === 433);
+            const badgeBg = isSafe ? '#DCFCE7' : '#FEE2E2';
+            const badgeColor = isSafe ? '#16A34A' : '#B91C1C';
+            const statusLabel = isSafe ? 'Trafico Seguro' : 'Vector IoT';
+            return `
+                <tr>
+                    <td style="padding:6px 8px;border:1px solid #CBD5E1;font-weight:700;color:#64748B;width:8%;text-align:center;">#${idx + 1}</td>
+                    <td style="padding:6px 8px;border:1px solid #CBD5E1;font-family:monospace;font-weight:800;color:#0F172A;">${port}</td>
+                    <td style="padding:6px 8px;border:1px solid #CBD5E1;color:#1E293B;">${guide.name}</td>
+                    <td style="padding:6px 8px;border:1px solid #CBD5E1;text-align:center;">
+                        <span style="display:inline-block;padding:2px 7px;border-radius:4px;font-size:9.5px;font-weight:700;background:${badgeBg};color:${badgeColor};">${statusLabel}</span>
+                    </td>
+                    <td style="padding:6px 8px;border:1px solid #CBD5E1;text-align:right;font-weight:700;color:#2563EB;">${count.toLocaleString()}</td>
+                    <td style="padding:6px 8px;border:1px solid #CBD5E1;text-align:right;font-weight:600;color:#64748B;">${pct}%</td>
+                </tr>
+            `;
+        }).join('');
+
+        // 5. Timeline de Ataque Reciente
+        const timelineEvents = (stats.attack_timeline || []).slice(0, 12);
+        const timelineRows = timelineEvents.length > 0 ? timelineEvents.map((ev, idx) => {
+            const sev = ev.severity || 'low';
+            const sevColor = sev === 'critical' ? '#B91C1C' : sev === 'high' ? '#C2410C' : sev === 'medium' ? '#B45309' : '#1D4ED8';
+            const sevBg = sev === 'critical' ? '#FEE2E2' : sev === 'high' ? '#FFEDD5' : sev === 'medium' ? '#FEF3C7' : '#DBEAFE';
+            const ts = ev.timestamp ? ev.timestamp.slice(0, 19).replace('T', ' ') : 'N/A';
+            const conf = ev.confidence ? (ev.confidence * 100).toFixed(1) + '%' : 'N/A';
+
+            return `
+                <tr>
+                    <td style="padding:5px 7px;border:1px solid #CBD5E1;font-size:9.5px;color:#64748B;text-align:center;">${ev.id || (idx + 1)}</td>
+                    <td style="padding:5px 7px;border:1px solid #CBD5E1;font-family:monospace;font-size:9.5px;color:#334155;">${ts}</td>
+                    <td style="padding:5px 7px;border:1px solid #CBD5E1;font-family:monospace;font-size:9.5px;font-weight:600;color:#0F172A;">${ev.src_ip || 'N/A'}</td>
+                    <td style="padding:5px 7px;border:1px solid #CBD5E1;font-family:monospace;font-size:9.5px;color:#0F172A;">${ev.dst_ip || 'N/A'}:${ev.dst_port || 0}</td>
+                    <td style="padding:5px 7px;border:1px solid #CBD5E1;text-align:center;">
+                        <span style="display:inline-block;padding:2px 6px;border-radius:4px;font-size:9px;font-weight:800;background:${sevBg};color:${sevColor};text-transform:uppercase;">${sev}</span>
+                    </td>
+                    <td style="padding:5px 7px;border:1px solid #CBD5E1;text-align:right;font-size:9.5px;font-weight:600;color:#2563EB;">${conf}</td>
+                </tr>
+            `;
+        }).join('') : '<tr><td colspan="6" style="text-align:center;padding:10px;color:#64748B;">Sin incidentes recientes en el timeline</td></tr>';
+
+        const reportHtml = `
+        <div style="font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0F172A;background:#FFFFFF;padding:24px 30px;max-width:850px;margin:0 auto;box-sizing:border-box;">
+            <!-- Encabezado Institucional -->
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #0F172A;padding-bottom:12px;margin-bottom:16px;">
+                <div>
+                    <div style="font-size:17px;font-weight:800;letter-spacing:0.5px;color:#0F172A;text-transform:uppercase;">
+                        NIDS SOC · REPORTE ANALITICO Y ESTADISTICO DE SEGURIDAD
+                    </div>
+                    <div style="font-size:11px;color:#475569;margin-top:2px;">
+                        Sistema Inteligente de Deteccion de Intrusiones para IoT · Monitoreo y Defensa Activa
+                    </div>
+                </div>
+                <div style="text-align:right;">
+                    <div style="display:inline-block;padding:2px 8px;background:#F1F5F9;border:1px solid #CBD5E1;border-radius:4px;font-size:10px;font-weight:700;color:#334155;">
+                        REPORTE EJECUTIVO
+                    </div>
+                    <div style="font-size:10px;color:#64748B;margin-top:4px;font-family:monospace;font-weight:600;">
+                        FECHA: ${new Date().toISOString().slice(0, 10)}
+                    </div>
+                </div>
+            </div>
+
+            <!-- Resumen de Metricas KPI -->
+            <table style="width:100%;border-collapse:collapse;margin-bottom:14px;font-size:11px;">
+                <tr style="background:#F8FAFC;">
+                    <th style="padding:8px 10px;border:1px solid #CBD5E1;text-align:left;">TOTAL FLUJOS ANALIZADOS</th>
+                    <th style="padding:8px 10px;border:1px solid #CBD5E1;text-align:left;">AMENAZAS CONFIRMADAS</th>
+                    <th style="padding:8px 10px;border:1px solid #CBD5E1;text-align:left;">TASA DE AMENAZAS</th>
+                    <th style="padding:8px 10px;border:1px solid #CBD5E1;text-align:left;">TRAFICO NORMAL</th>
+                </tr>
+                <tr>
+                    <td style="padding:8px 10px;border:1px solid #E2E8F0;font-size:15px;font-weight:800;color:#2563EB;">${totalFlows.toLocaleString()}</td>
+                    <td style="padding:8px 10px;border:1px solid #E2E8F0;font-size:15px;font-weight:800;color:#DC2626;">${totalThreats.toLocaleString()}</td>
+                    <td style="padding:8px 10px;border:1px solid #E2E8F0;font-size:15px;font-weight:800;color:#D97706;">${threatRate}%</td>
+                    <td style="padding:8px 10px;border:1px solid #E2E8F0;font-size:15px;font-weight:800;color:#16A34A;">${totalNormal.toLocaleString()}</td>
+                </tr>
+            </table>
+
+            <!-- Nivel Global del Riesgo de la Red (Sincronizado exactamente con el sistema: ${risk.pct}%) -->
+            <div style="background:#F8FAFC;border:1px solid #CBD5E1;border-radius:8px;padding:12px 14px;margin-bottom:16px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                    <span style="font-size:12px;font-weight:800;color:#0F172A;text-transform:uppercase;letter-spacing:0.5px;">
+                        Nivel Global del Riesgo de la Red (Security Posture Index)
+                    </span>
+                    <span style="display:inline-block;padding:3px 12px;background:${risk.bg};color:${risk.color};border:1px solid ${risk.border};border-radius:6px;font-size:12px;font-weight:800;text-transform:uppercase;">
+                        ${risk.level} (${risk.pct}%)
+                    </span>
+                </div>
+                <div style="width:100%;height:9px;background:#E2E8F0;border-radius:5px;overflow:hidden;margin-bottom:6px;">
+                    <div style="width:${risk.pct}%;height:100%;background:${risk.gradient};border-radius:5px;"></div>
+                </div>
+                <div style="font-size:10.5px;color:#475569;display:flex;justify-content:space-between;align-items:center;">
+                    <span><b>Diagnostico del Sistema:</b> ${risk.sublabel}</span>
+                    <span style="font-family:monospace;color:#64748B;font-size:10px;">Indice Global: ${risk.score.toFixed(3)} / 1.000</span>
+                </div>
+            </div>
+
+            <!-- Grid de Severidad y Top Atacantes -->
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:16px;">
+                <div>
+                    <div style="font-size:11.5px;font-weight:700;color:#0F172A;text-transform:uppercase;margin-bottom:6px;border-left:3px solid #EF4444;padding-left:8px;">
+                        Distribucion de Severidad de Amenazas
+                    </div>
+                    <table style="width:100%;border-collapse:collapse;font-size:10.5px;">
+                        <thead>
+                            <tr style="background:#F1F5F9;color:#475569;">
+                                <th style="padding:6px 10px;border:1px solid #CBD5E1;text-align:left;">NIVEL</th>
+                                <th style="padding:6px 10px;border:1px solid #CBD5E1;text-align:right;">CANTIDAD</th>
+                                <th style="padding:6px 10px;border:1px solid #CBD5E1;text-align:right;">% TOTAL</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${sevTableRows}
+                        </tbody>
+                    </table>
+                </div>
+
+                <div>
+                    <div style="font-size:11.5px;font-weight:700;color:#0F172A;text-transform:uppercase;margin-bottom:6px;border-left:3px solid #3B82F6;padding-left:8px;">
+                        Top 10 Direcciones IP Atacantes
+                    </div>
+                    <table style="width:100%;border-collapse:collapse;font-size:10.5px;">
+                        <thead>
+                            <tr style="background:#F1F5F9;color:#475569;">
+                                <th style="padding:6px 8px;border:1px solid #CBD5E1;text-align:center;">POS</th>
+                                <th style="padding:6px 8px;border:1px solid #CBD5E1;text-align:left;">IP ORIGEN</th>
+                                <th style="padding:6px 8px;border:1px solid #CBD5E1;text-align:right;">ATAQUES</th>
+                                <th style="padding:6px 8px;border:1px solid #CBD5E1;text-align:right;">%</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${topIps || '<tr><td colspan="4" style="text-align:center;padding:10px;">Sin datos registrados</td></tr>'}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Top Puertos IoT Atacados -->
+            <div style="margin-bottom:16px;">
+                <div style="font-size:11.5px;font-weight:700;color:#0F172A;text-transform:uppercase;margin-bottom:6px;border-left:3px solid #F97316;padding-left:8px;">
+                    Top Puertos IoT Objetivos de Ataque
+                </div>
+                <table style="width:100%;border-collapse:collapse;font-size:10.5px;">
+                    <thead>
+                        <tr style="background:#F1F5F9;color:#475569;">
+                            <th style="padding:6px 8px;border:1px solid #CBD5E1;text-align:center;">POS</th>
+                            <th style="padding:6px 8px;border:1px solid #CBD5E1;text-align:left;">PUERTO</th>
+                            <th style="padding:6px 8px;border:1px solid #CBD5E1;text-align:left;">SERVICIO / PROTOCOLO</th>
+                            <th style="padding:6px 8px;border:1px solid #CBD5E1;text-align:center;">CLASIFICACION</th>
+                            <th style="padding:6px 8px;border:1px solid #CBD5E1;text-align:right;">VOLUMEN ATAQUES</th>
+                            <th style="padding:6px 8px;border:1px solid #CBD5E1;text-align:right;">% AMENAZAS</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${topPorts || '<tr><td colspan="6" style="text-align:center;padding:10px;">Sin datos registrados</td></tr>'}
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Timeline de Ataque Reciente (Cronologia de Incidentes) -->
+            <div style="margin-bottom:18px;">
+                <div style="font-size:11.5px;font-weight:700;color:#0F172A;text-transform:uppercase;margin-bottom:6px;border-left:3px solid #8B5CF6;padding-left:8px;">
+                    Cronologia Reciente de Incidentes y Amenazas (Attack Timeline)
+                </div>
+                <table style="width:100%;border-collapse:collapse;font-size:9.5px;">
+                    <thead>
+                        <tr style="background:#F1F5F9;color:#475569;">
+                            <th style="padding:5px 7px;border:1px solid #CBD5E1;text-align:center;">ID</th>
+                            <th style="padding:5px 7px;border:1px solid #CBD5E1;text-align:left;">TIMESTAMP</th>
+                            <th style="padding:5px 7px;border:1px solid #CBD5E1;text-align:left;">ORIGEN (IP)</th>
+                            <th style="padding:5px 7px;border:1px solid #CBD5E1;text-align:left;">DESTINO (IP:PUERTO)</th>
+                            <th style="padding:5px 7px;border:1px solid #CBD5E1;text-align:center;">SEVERIDAD</th>
+                            <th style="padding:5px 7px;border:1px solid #CBD5E1;text-align:right;">CONFIANZA ML</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${timelineRows}
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Pie de pagina formal SIN FIRMAS -->
+            <div style="font-size:8.5px;color:#94A3B8;text-align:center;margin-top:20px;border-top:1px solid #E2E8F0;padding-top:8px;">
+                Reporte de analitica consolidado desde base de datos PostgreSQL · Sistema Inteligente de Deteccion de Intrusiones para IoT · Clasificador Random Forest
+            </div>
+        </div>
+        `;
+
+        const filename = `Reporte_Analytics_Seguridad_NIDS_${new Date().toISOString().slice(0, 10)}.pdf`;
+        printDocumentReport(reportHtml, filename);
+    } catch (e) {
+        console.error('Error exportAnalyticsToPdf:', e);
+        Swal.fire({
+            icon: 'error',
+            title: 'Error de exportacion',
+            text: 'Ocurrio un error al compilar el reporte PDF de analitica.',
+            confirmButtonColor: '#3B82F6'
+        });
+    }
+}
+
+function exportLiveThreatsToPdf() {
+    const alertCards = document.querySelectorAll('#alerts-container .alert-card');
+    if (alertCards.length === 0) {
+        Swal.fire({
+            icon: 'info',
+            title: 'Sin alertas activas',
+            text: 'No hay alertas de amenazas registradas en la pantalla actual para exportar.',
+            confirmButtonColor: '#3B82F6'
+        });
+        return;
+    }
+
+    const cardsHtml = Array.from(alertCards).map(c => `
+        <div style="border:1px solid #E2E8F0;border-left:4px solid #EF4444;border-radius:6px;padding:8px 12px;margin-bottom:8px;font-size:10px;background:#FEF2F2;">
+            ${c.innerHTML}
+        </div>
+    `).join('');
+
+    const html = `
+    <div style="font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0F172A;background:#FFFFFF;padding:24px 30px;max-width:800px;margin:0 auto;box-sizing:border-box;">
+        <div style="border-bottom:2px solid #0F172A;padding-bottom:12px;margin-bottom:16px;">
+            <div style="font-size:16px;font-weight:800;color:#0F172A;text-transform:uppercase;">
+                NIDS SOC · ALERTA TEMPRANA EN TIEMPO REAL
+            </div>
+            <div style="font-size:11px;color:#475569;margin-top:2px;">
+                Despacho de Incidentes Críticos Activos · ${new Date().toLocaleString()}
+            </div>
+        </div>
+        <div style="margin-bottom:16px;">
+            ${cardsHtml}
+        </div>
+        <div style="font-size:9px;color:#94A3B8;text-align:center;border-top:1px solid #E2E8F0;padding-top:8px;">
+            NIDS IoT Real-Time Sniffer · Trabajo de Grado 2026
+        </div>
+    </div>
+    `;
+
+    const filename = `Alertas_Tiempo_Real_${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.pdf`;
+    printDocumentReport(html, filename);
+}
+
+function exportScanToPdf() {
+    const scanContainer = document.getElementById('scan-results');
+    if (!scanContainer || scanContainer.innerText.includes('Ingresa una IP')) {
+        Swal.fire({
+            icon: 'info',
+            title: 'Sin auditoría activa',
+            text: 'Ejecute un escaneo de puertos primero antes de generar el reporte de auditoría.',
+            confirmButtonColor: '#3B82F6'
+        });
+        return;
+    }
+
+    const html = `
+    <div style="font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0F172A;background:#FFFFFF;padding:24px 30px;max-width:800px;margin:0 auto;box-sizing:border-box;">
+        <div style="border-bottom:2px solid #0F172A;padding-bottom:12px;margin-bottom:16px;">
+            <div style="font-size:16px;font-weight:800;color:#0F172A;text-transform:uppercase;">
+                NIDS SOC · AUDITORÍA DE SEGURIDAD Y PUERTOS IOT (NMAP)
+            </div>
+            <div style="font-size:11px;color:#475569;margin-top:2px;">
+                Reporte Forense de Superficie de Ataque · ${new Date().toLocaleString()}
+            </div>
+        </div>
+        <div style="margin-bottom:16px;font-size:11px;">
+            ${scanContainer.innerHTML}
+        </div>
+        <div style="font-size:9px;color:#94A3B8;text-align:center;border-top:1px solid #E2E8F0;padding-top:8px;">
+            NIDS IoT Security Auditor · Python-Nmap Engine
+        </div>
+    </div>
+    `;
+
+    const filename = `Reporte_Auditoria_Puertos_IoT_${new Date().toISOString().slice(0, 10)}.pdf`;
+    printDocumentReport(html, filename);
+}
