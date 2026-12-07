@@ -1,0 +1,1403 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Visor de Diagramas de Clases UML - NIDS IoT</title>
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background: #F8FAFC;
+            color: #0F172A;
+            line-height: 1.5;
+            padding: 24px;
+        }
+        .header {
+            max-width: 1200px;
+            margin: 0 auto 24px auto;
+            background: #FFFFFF;
+            border: 1px solid #CBD5E1;
+            border-radius: 12px;
+            padding: 20px 24px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+        }
+        .header h1 { font-size: 1.45rem; font-weight: 800; color: #0F172A; }
+        .header p { font-size: 0.9rem; color: #475569; margin-top: 4px; }
+        .toolbar {
+            margin-top: 14px;
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .diagram-card {
+            max-width: 1200px;
+            margin: 0 auto 28px auto;
+            background: #FFFFFF;
+            border: 1px solid #CBD5E1;
+            border-radius: 12px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.05);
+            overflow: hidden;
+        }
+        .diagram-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            padding: 18px 24px;
+            background: #F8FAFC;
+            border-bottom: 1px solid #E2E8F0;
+            gap: 16px;
+        }
+        .badge {
+            display: inline-block;
+            background: #EFF6FF;
+            color: #1D4ED8;
+            border: 1px solid #BFDBFE;
+            font-size: 0.75rem;
+            font-weight: 700;
+            padding: 2px 8px;
+            border-radius: 4px;
+            text-transform: uppercase;
+            margin-bottom: 4px;
+        }
+        .diagram-header h2 { font-size: 1.15rem; font-weight: 700; color: #0F172A; }
+        .diagram-header .desc { font-size: 0.85rem; color: #64748B; margin-top: 2px; }
+        .actions { display: flex; gap: 8px; flex-shrink: 0; }
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            padding: 7px 14px;
+            font-size: 0.82rem;
+            font-weight: 600;
+            border-radius: 6px;
+            cursor: pointer;
+            text-decoration: none;
+            transition: all 0.15s;
+        }
+        .btn-primary { background: #2563EB; color: #FFFFFF; border: 1px solid #1D4ED8; }
+        .btn-primary:hover { background: #1D4ED8; }
+        .btn-secondary { background: #FFFFFF; color: #334155; border: 1px solid #CBD5E1; }
+        .btn-secondary:hover { background: #F1F5F9; color: #0F172A; }
+        .diagram-render {
+            padding: 24px;
+            overflow-x: auto;
+            display: flex;
+            justify-content: center;
+            background: #FFFFFF;
+            min-height: 250px;
+        }
+        .diagram-render .mermaid { width: 100%; display: flex; justify-content: center; }
+        .hidden-code { display: none; }
+        .toast {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: #0F172A;
+            color: #FFFFFF;
+            padding: 10px 18px;
+            border-radius: 6px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            display: none;
+            z-index: 9999;
+        }
+    </style>
+</head>
+<body>
+    <header class="header">
+        <h1>Visor Visual de Diagramas de Clases UML · NIDS IoT</h1>
+        <p>Herramienta interactiva para previsualizar los 7 diagramas, copiar su codigo o abrirlos directamente en Mermaid Live para descargarlos en PNG/SVG.</p>
+        <div class="toolbar">
+            <button onclick="window.print()" class="btn btn-primary">Imprimir / Guardar en PDF</button>
+            <a href="diagramas_de_clases.md" class="btn btn-secondary">Ver Archivo Markdown</a>
+        </div>
+    </header>
+
+    
+    <section class="diagram-card" id="diag-1">
+        <div class="diagram-header">
+            <div>
+                <span class="badge">Diagrama 1</span>
+                <h2>1. Módulo de Captura e Inspección de Tráfico de Red (`src.network.sniffer`)</h2>
+                <p class="desc">El subsistema de red es el encargado de interceptar paquetes crudos en tiempo real, agruparlos en flujos bidireccionales normalizados (5-tuple NetFlow), calcular métricas estadísticas acumuladas de volumen y duración, y derivar los registros para cla...</p>
+            </div>
+            <div class="actions">
+                <a href="https://mermaid.live/edit#eyJjb2RlIjogImNsYXNzRGlhZ3JhbVxuICAgIGRpcmVjdGlvbiBUQlxuXG4gICAgY2xhc3MgRmxvd0tleSB7XG4gICAgICAgICtTdHJpbmcgaXBfbG93ZXJcbiAgICAgICAgK1N0cmluZyBpcF91cHBlclxuICAgICAgICAraW50IHBvcnRfbG93ZXJcbiAgICAgICAgK2ludCBwb3J0X3VwcGVyXG4gICAgICAgICtpbnQgcHJvdG9jb2xcbiAgICAgICAgK2Zyb21fcGFja2V0X2ZpZWxkcyhzcmNfaXA6IFN0cmluZywgZHN0X2lwOiBTdHJpbmcsIHNyY19wb3J0OiBpbnQsIGRzdF9wb3J0OiBpbnQsIHByb3RvOiBpbnQpJCBGbG93S2V5XG4gICAgfVxuXG4gICAgY2xhc3MgRmxvd1JlY29yZCB7XG4gICAgICAgICtTdHJpbmcgc3JjX2lwXG4gICAgICAgICtTdHJpbmcgZHN0X2lwXG4gICAgICAgICtpbnQgc3JjX3BvcnRcbiAgICAgICAgK2ludCBkc3RfcG9ydFxuICAgICAgICAraW50IHByb3RvY29sXG4gICAgICAgICtmbG9hdCBzdGFydF90aW1lXG4gICAgICAgICtmbG9hdCBsYXN0X3NlZW5cbiAgICAgICAgK2ludCBvcmlnX2J5dGVzXG4gICAgICAgICtpbnQgcmVzcF9ieXRlc1xuICAgICAgICAraW50IG9yaWdfcGt0c1xuICAgICAgICAraW50IHJlc3BfcGt0c1xuICAgICAgICArZHVyYXRpb24gZmxvYXRcbiAgICAgICAgK3VwZGF0ZShwa3RfbGVuOiBpbnQsIGlzX2ZvcndhcmQ6IGJvb2xlYW4sIHRpbWVzdGFtcDogZmxvYXQpIHZvaWRcbiAgICAgICAgK3RvX2ZlYXR1cmVfdmVjdG9yKCkgTGlzdH5mbG9hdH5cbiAgICAgICAgK3RvX2RpY3QoKSBEaWN0XG4gICAgfVxuXG4gICAgY2xhc3MgRmxvd0FnZ3JlZ2F0b3Ige1xuICAgICAgICAtRGljdH5GbG93S2V5LCBGbG93UmVjb3JkfiBfZmxvd3NcbiAgICAgICAgLUxvY2sgX2xvY2tcbiAgICAgICAgLWZsb2F0IF9mbG93X3RpbWVvdXRcbiAgICAgICAgLWludCBfdG90YWxfcGFja2V0c1xuICAgICAgICArdG90YWxfcGFja2V0cyBpbnRcbiAgICAgICAgK2FjdGl2ZV9mbG93X2NvdW50IGludFxuICAgICAgICArcHJvY2Vzc19wYWNrZXQocGFja2V0OiBBbnkpIHZvaWRcbiAgICAgICAgK2ZsdXNoX2V4cGlyZWQoKSBMaXN0fkZsb3dSZWNvcmR+XG4gICAgICAgICtmbHVzaF9hbGwoKSBMaXN0fkZsb3dSZWNvcmR+XG4gICAgfVxuXG4gICAgY2xhc3MgTUxQcmVkaWN0b3Ige1xuICAgICAgICArUGlwZWxpbmUgcGlwZWxpbmVcbiAgICAgICAgK0RpY3R+aW50LCBTdHJpbmd+IGNsYXNzZXNcbiAgICAgICAgLWJvb2xlYW4gX2xvYWRlZFxuICAgICAgICAraXNfbG9hZGVkIGJvb2xlYW5cbiAgICAgICAgLWxvYWRfbW9kZWwocGF0aDogUGF0aCkgdm9pZFxuICAgICAgICArcHJlZGljdChmbG93OiBGbG93UmVjb3JkKSBUdXBsZX5TdHJpbmcsIGZsb2F0LCBpbnR+XG4gICAgICAgICtwcmVkaWN0X2FzeW5jKGZsb3c6IEZsb3dSZWNvcmQpIFR1cGxlflN0cmluZywgZmxvYXQsIGludH5cbiAgICB9XG5cbiAgICBjbGFzcyBBbGVydFdyaXRlciB7XG4gICAgICAgIC1QYXRoIF9wYXRoXG4gICAgICAgIC1pbnQgX21heF9yZWNvcmRzXG4gICAgICAgIC1Mb2NrIF9sb2NrXG4gICAgICAgIC1MaXN0fkRpY3R+IF9yZWNvcmRzXG4gICAgICAgIC1pbnQgX25leHRfaWRcbiAgICAgICAgLWludCBfdGhyZWF0X3NlcVxuICAgICAgICAtbG9hZF9leGlzdGluZygpIHZvaWRcbiAgICAgICAgK2FkZF9mbG93KGZsb3c6IEZsb3dSZWNvcmQsIGxhYmVsOiBTdHJpbmcsIGNvbmZpZGVuY2U6IGZsb2F0LCBwcmVkaWN0aW9uOiBpbnQpIERpY3RcbiAgICAgICAgLXNhdmVfdG9fZGIocmVjb3JkOiBEaWN0KSB2b2lkXG4gICAgICAgICtnZXRfaW5jaWRlbnQoaW5jaWRlbnRfaWQ6IGludCkgRGljdFxuICAgICAgICArZ2V0X2luY2lkZW50cyhwYWdlOiBpbnQsIHNpemU6IGludCkgVHVwbGV+TGlzdH5EaWN0fiwgaW50flxuICAgICAgICArZ2V0X2xhdGVzdF90aHJlYXRzKGNvdW50OiBpbnQpIExpc3R+RGljdH5cbiAgICAgICAgLWNsYXNzaWZ5X3NldmVyaXR5KGNvbmZpZGVuY2U6IGZsb2F0LCBkc3RfcG9ydDogaW50KSQgU3RyaW5nXG4gICAgfVxuXG4gICAgRmxvd0FnZ3JlZ2F0b3IgKi0tIEZsb3dLZXkgOiBnZXN0aW9uYSBjb21vIGNsYXZlIGRlIGhhc2hcbiAgICBGbG93QWdncmVnYXRvciAqLS0gRmxvd1JlY29yZCA6IGFsbWFjZW5hIHkgYWN1bXVsYSBmbHVqb3NcbiAgICBGbG93UmVjb3JkIC4uPiBGbG93S2V5IDogbWFwZWFkbyBiaWRpcmVjY2lvbmFsbWVudGVcbiAgICBNTFByZWRpY3RvciAuLj4gRmxvd1JlY29yZCA6IGNvbnN1bWUgdG9fZmVhdHVyZV92ZWN0b3IoKVxuICAgIEFsZXJ0V3JpdGVyIC4uPiBGbG93UmVjb3JkIDogc2VyaWFsaXphIHkgcmVnaXN0cmFcbiAgICBBbGVydFdyaXRlciAuLj4gTUxQcmVkaWN0b3IgOiByZWNpYmUgZXRpcXVldGEgeSBjb25maWFuemEiLCAibWVybWFpZCI6IHsidGhlbWUiOiAiZGVmYXVsdCJ9fQ==" target="_blank" class="btn btn-primary" title="Editar y descargar en PNG/SVG en Mermaid Live">Abrir en Mermaid Live</a>
+                <button onclick="copyCode('code-1')" class="btn btn-secondary" title="Copiar codigo fuente UML">Copiar Codigo</button>
+            </div>
+        </div>
+        <div class="diagram-render">
+            <div class="mermaid">
+classDiagram
+    direction TB
+
+    class FlowKey {
+        +String ip_lower
+        +String ip_upper
+        +int port_lower
+        +int port_upper
+        +int protocol
+        +from_packet_fields(src_ip: String, dst_ip: String, src_port: int, dst_port: int, proto: int)$ FlowKey
+    }
+
+    class FlowRecord {
+        +String src_ip
+        +String dst_ip
+        +int src_port
+        +int dst_port
+        +int protocol
+        +float start_time
+        +float last_seen
+        +int orig_bytes
+        +int resp_bytes
+        +int orig_pkts
+        +int resp_pkts
+        +duration float
+        +update(pkt_len: int, is_forward: boolean, timestamp: float) void
+        +to_feature_vector() List~float~
+        +to_dict() Dict
+    }
+
+    class FlowAggregator {
+        -Dict~FlowKey, FlowRecord~ _flows
+        -Lock _lock
+        -float _flow_timeout
+        -int _total_packets
+        +total_packets int
+        +active_flow_count int
+        +process_packet(packet: Any) void
+        +flush_expired() List~FlowRecord~
+        +flush_all() List~FlowRecord~
+    }
+
+    class MLPredictor {
+        +Pipeline pipeline
+        +Dict~int, String~ classes
+        -boolean _loaded
+        +is_loaded boolean
+        -load_model(path: Path) void
+        +predict(flow: FlowRecord) Tuple~String, float, int~
+        +predict_async(flow: FlowRecord) Tuple~String, float, int~
+    }
+
+    class AlertWriter {
+        -Path _path
+        -int _max_records
+        -Lock _lock
+        -List~Dict~ _records
+        -int _next_id
+        -int _threat_seq
+        -load_existing() void
+        +add_flow(flow: FlowRecord, label: String, confidence: float, prediction: int) Dict
+        -save_to_db(record: Dict) void
+        +get_incident(incident_id: int) Dict
+        +get_incidents(page: int, size: int) Tuple~List~Dict~, int~
+        +get_latest_threats(count: int) List~Dict~
+        -classify_severity(confidence: float, dst_port: int)$ String
+    }
+
+    FlowAggregator *-- FlowKey : gestiona como clave de hash
+    FlowAggregator *-- FlowRecord : almacena y acumula flujos
+    FlowRecord ..> FlowKey : mapeado bidireccionalmente
+    MLPredictor ..> FlowRecord : consume to_feature_vector()
+    AlertWriter ..> FlowRecord : serializa y registra
+    AlertWriter ..> MLPredictor : recibe etiqueta y confianza
+            </div>
+        </div>
+        <textarea id="code-1" class="hidden-code" readonly>classDiagram
+    direction TB
+
+    class FlowKey {
+        +String ip_lower
+        +String ip_upper
+        +int port_lower
+        +int port_upper
+        +int protocol
+        +from_packet_fields(src_ip: String, dst_ip: String, src_port: int, dst_port: int, proto: int)$ FlowKey
+    }
+
+    class FlowRecord {
+        +String src_ip
+        +String dst_ip
+        +int src_port
+        +int dst_port
+        +int protocol
+        +float start_time
+        +float last_seen
+        +int orig_bytes
+        +int resp_bytes
+        +int orig_pkts
+        +int resp_pkts
+        +duration float
+        +update(pkt_len: int, is_forward: boolean, timestamp: float) void
+        +to_feature_vector() List~float~
+        +to_dict() Dict
+    }
+
+    class FlowAggregator {
+        -Dict~FlowKey, FlowRecord~ _flows
+        -Lock _lock
+        -float _flow_timeout
+        -int _total_packets
+        +total_packets int
+        +active_flow_count int
+        +process_packet(packet: Any) void
+        +flush_expired() List~FlowRecord~
+        +flush_all() List~FlowRecord~
+    }
+
+    class MLPredictor {
+        +Pipeline pipeline
+        +Dict~int, String~ classes
+        -boolean _loaded
+        +is_loaded boolean
+        -load_model(path: Path) void
+        +predict(flow: FlowRecord) Tuple~String, float, int~
+        +predict_async(flow: FlowRecord) Tuple~String, float, int~
+    }
+
+    class AlertWriter {
+        -Path _path
+        -int _max_records
+        -Lock _lock
+        -List~Dict~ _records
+        -int _next_id
+        -int _threat_seq
+        -load_existing() void
+        +add_flow(flow: FlowRecord, label: String, confidence: float, prediction: int) Dict
+        -save_to_db(record: Dict) void
+        +get_incident(incident_id: int) Dict
+        +get_incidents(page: int, size: int) Tuple~List~Dict~, int~
+        +get_latest_threats(count: int) List~Dict~
+        -classify_severity(confidence: float, dst_port: int)$ String
+    }
+
+    FlowAggregator *-- FlowKey : gestiona como clave de hash
+    FlowAggregator *-- FlowRecord : almacena y acumula flujos
+    FlowRecord ..&gt; FlowKey : mapeado bidireccionalmente
+    MLPredictor ..&gt; FlowRecord : consume to_feature_vector()
+    AlertWriter ..&gt; FlowRecord : serializa y registra
+    AlertWriter ..&gt; MLPredictor : recibe etiqueta y confianza</textarea>
+    </section>
+    
+    <section class="diagram-card" id="diag-2">
+        <div class="diagram-header">
+            <div>
+                <span class="badge">Diagrama 2</span>
+                <h2>2. Módulo de Machine Learning y Pipeline de Inferencia (`src.ml_engine.trainer`)</h2>
+                <p class="desc">Este subsistema implementa el preprocesamiento de características de red, normalización matemática, imputación de valores anómalos y clasificación mediante ensamble de bosques aleatorios (Random Forest)....</p>
+            </div>
+            <div class="actions">
+                <a href="https://mermaid.live/edit#eyJjb2RlIjogImNsYXNzRGlhZ3JhbVxuICAgIGRpcmVjdGlvbiBUQlxuXG4gICAgY2xhc3MgQmFzZUVzdGltYXRvciB7XG4gICAgICAgIDw8c2Npa2l0LWxlYXJuPj5cbiAgICB9XG5cbiAgICBjbGFzcyBUcmFuc2Zvcm1lck1peGluIHtcbiAgICAgICAgPDxzY2lraXQtbGVhcm4+PlxuICAgIH1cblxuICAgIGNsYXNzIEluZmluaXR5UmVwbGFjZXIge1xuICAgICAgICArbmRhcnJheSBtZWRpYW5zX1xuICAgICAgICArZml0KFg6IG5kYXJyYXksIHk6IEFueSkgSW5maW5pdHlSZXBsYWNlclxuICAgICAgICArdHJhbnNmb3JtKFg6IG5kYXJyYXkpIG5kYXJyYXlcbiAgICB9XG5cbiAgICBjbGFzcyBOYU5JbXB1dGVyIHtcbiAgICAgICAgK25kYXJyYXkgbWVkaWFuc19cbiAgICAgICAgK2ZpdChYOiBuZGFycmF5LCB5OiBBbnkpIE5hTkltcHV0ZXJcbiAgICAgICAgK3RyYW5zZm9ybShYOiBuZGFycmF5KSBuZGFycmF5XG4gICAgfVxuXG4gICAgY2xhc3MgRmVhdHVyZVNjYWxlciB7XG4gICAgICAgICtTdGFuZGFyZFNjYWxlciBzY2FsZXJcbiAgICAgICAgK2ZpdChYOiBuZGFycmF5LCB5OiBBbnkpIEZlYXR1cmVTY2FsZXJcbiAgICAgICAgK3RyYW5zZm9ybShYOiBuZGFycmF5KSBuZGFycmF5XG4gICAgfVxuXG4gICAgY2xhc3MgUmFuZG9tRm9yZXN0Q2xhc3NpZmllciB7XG4gICAgICAgIDw8c2Npa2l0LWxlYXJuPj5cbiAgICAgICAgK2ludCBuX2VzdGltYXRvcnNcbiAgICAgICAgK2ludCBtYXhfZGVwdGhcbiAgICAgICAgK1N0cmluZyBjbGFzc193ZWlnaHRcbiAgICAgICAgK2ZpdChYOiBuZGFycmF5LCB5OiBuZGFycmF5KSB2b2lkXG4gICAgICAgICtwcmVkaWN0KFg6IG5kYXJyYXkpIG5kYXJyYXlcbiAgICAgICAgK3ByZWRpY3RfcHJvYmEoWDogbmRhcnJheSkgbmRhcnJheVxuICAgIH1cblxuICAgIGNsYXNzIE1MUGlwZWxpbmVCdW5kbGUge1xuICAgICAgICArUGlwZWxpbmUgcGlwZWxpbmVcbiAgICAgICAgK0RpY3QgbWV0cmljc1xuICAgICAgICArU3RyaW5nIHRyYWluZWRfYXRcbiAgICAgICAgK0xpc3R+U3RyaW5nfiBmZWF0dXJlX25hbWVzXG4gICAgICAgICtidWlsZF9waXBlbGluZShuX2VzdGltYXRvcnM6IGludCwgbWF4X2RlcHRoOiBpbnQsIHJhbmRvbV9zdGF0ZTogaW50KSQgUGlwZWxpbmVcbiAgICAgICAgK3RyYWluX21vZGVsKGRhdGFzZXRfcGF0aDogUGF0aCwgb3V0cHV0X3BhdGg6IFBhdGgpJCBEaWN0XG4gICAgICAgICtleHBvcnRfbW9kZWwocGlwZWxpbmU6IFBpcGVsaW5lLCBtZXRyaWNzOiBEaWN0LCBvdXRwdXRfcGF0aDogUGF0aCkkIHZvaWRcbiAgICAgICAgK2xvYWRfbW9kZWwocGF0aDogUGF0aCkkIERpY3RcbiAgICAgICAgK3ByZWRpY3RfZmxvdyhwaXBlbGluZTogUGlwZWxpbmUsIGZlYXR1cmVzOiBMaXN0fmZsb2F0fikkIFR1cGxlfmludCwgZmxvYXR+XG4gICAgfVxuXG4gICAgQmFzZUVzdGltYXRvciA8fC0tIEluZmluaXR5UmVwbGFjZXIgOiBoZXJlZGFcbiAgICBUcmFuc2Zvcm1lck1peGluIDx8LS0gSW5maW5pdHlSZXBsYWNlciA6IGhlcmVkYVxuICAgIEJhc2VFc3RpbWF0b3IgPHwtLSBOYU5JbXB1dGVyIDogaGVyZWRhXG4gICAgVHJhbnNmb3JtZXJNaXhpbiA8fC0tIE5hTkltcHV0ZXIgOiBoZXJlZGFcbiAgICBCYXNlRXN0aW1hdG9yIDx8LS0gRmVhdHVyZVNjYWxlciA6IGhlcmVkYVxuICAgIFRyYW5zZm9ybWVyTWl4aW4gPHwtLSBGZWF0dXJlU2NhbGVyIDogaGVyZWRhXG5cbiAgICBNTFBpcGVsaW5lQnVuZGxlICotLSBJbmZpbml0eVJlcGxhY2VyIDogcGFzbyAxIChyZWVtcGxhem8gaW5mKVxuICAgIE1MUGlwZWxpbmVCdW5kbGUgKi0tIE5hTkltcHV0ZXIgOiBwYXNvIDIgKGltcHV0YWNpb24gbmFuKVxuICAgIE1MUGlwZWxpbmVCdW5kbGUgKi0tIEZlYXR1cmVTY2FsZXIgOiBwYXNvIDMgKGVzY2FsYWRvIHotc2NvcmUpXG4gICAgTUxQaXBlbGluZUJ1bmRsZSAqLS0gUmFuZG9tRm9yZXN0Q2xhc3NpZmllciA6IHBhc28gNCAoY2xhc2lmaWNhZG9yKSIsICJtZXJtYWlkIjogeyJ0aGVtZSI6ICJkZWZhdWx0In19" target="_blank" class="btn btn-primary" title="Editar y descargar en PNG/SVG en Mermaid Live">Abrir en Mermaid Live</a>
+                <button onclick="copyCode('code-2')" class="btn btn-secondary" title="Copiar codigo fuente UML">Copiar Codigo</button>
+            </div>
+        </div>
+        <div class="diagram-render">
+            <div class="mermaid">
+classDiagram
+    direction TB
+
+    class BaseEstimator {
+        <<scikit-learn>>
+    }
+
+    class TransformerMixin {
+        <<scikit-learn>>
+    }
+
+    class InfinityReplacer {
+        +ndarray medians_
+        +fit(X: ndarray, y: Any) InfinityReplacer
+        +transform(X: ndarray) ndarray
+    }
+
+    class NaNImputer {
+        +ndarray medians_
+        +fit(X: ndarray, y: Any) NaNImputer
+        +transform(X: ndarray) ndarray
+    }
+
+    class FeatureScaler {
+        +StandardScaler scaler
+        +fit(X: ndarray, y: Any) FeatureScaler
+        +transform(X: ndarray) ndarray
+    }
+
+    class RandomForestClassifier {
+        <<scikit-learn>>
+        +int n_estimators
+        +int max_depth
+        +String class_weight
+        +fit(X: ndarray, y: ndarray) void
+        +predict(X: ndarray) ndarray
+        +predict_proba(X: ndarray) ndarray
+    }
+
+    class MLPipelineBundle {
+        +Pipeline pipeline
+        +Dict metrics
+        +String trained_at
+        +List~String~ feature_names
+        +build_pipeline(n_estimators: int, max_depth: int, random_state: int)$ Pipeline
+        +train_model(dataset_path: Path, output_path: Path)$ Dict
+        +export_model(pipeline: Pipeline, metrics: Dict, output_path: Path)$ void
+        +load_model(path: Path)$ Dict
+        +predict_flow(pipeline: Pipeline, features: List~float~)$ Tuple~int, float~
+    }
+
+    BaseEstimator <|-- InfinityReplacer : hereda
+    TransformerMixin <|-- InfinityReplacer : hereda
+    BaseEstimator <|-- NaNImputer : hereda
+    TransformerMixin <|-- NaNImputer : hereda
+    BaseEstimator <|-- FeatureScaler : hereda
+    TransformerMixin <|-- FeatureScaler : hereda
+
+    MLPipelineBundle *-- InfinityReplacer : paso 1 (reemplazo inf)
+    MLPipelineBundle *-- NaNImputer : paso 2 (imputacion nan)
+    MLPipelineBundle *-- FeatureScaler : paso 3 (escalado z-score)
+    MLPipelineBundle *-- RandomForestClassifier : paso 4 (clasificador)
+            </div>
+        </div>
+        <textarea id="code-2" class="hidden-code" readonly>classDiagram
+    direction TB
+
+    class BaseEstimator {
+        &lt;&lt;scikit-learn&gt;&gt;
+    }
+
+    class TransformerMixin {
+        &lt;&lt;scikit-learn&gt;&gt;
+    }
+
+    class InfinityReplacer {
+        +ndarray medians_
+        +fit(X: ndarray, y: Any) InfinityReplacer
+        +transform(X: ndarray) ndarray
+    }
+
+    class NaNImputer {
+        +ndarray medians_
+        +fit(X: ndarray, y: Any) NaNImputer
+        +transform(X: ndarray) ndarray
+    }
+
+    class FeatureScaler {
+        +StandardScaler scaler
+        +fit(X: ndarray, y: Any) FeatureScaler
+        +transform(X: ndarray) ndarray
+    }
+
+    class RandomForestClassifier {
+        &lt;&lt;scikit-learn&gt;&gt;
+        +int n_estimators
+        +int max_depth
+        +String class_weight
+        +fit(X: ndarray, y: ndarray) void
+        +predict(X: ndarray) ndarray
+        +predict_proba(X: ndarray) ndarray
+    }
+
+    class MLPipelineBundle {
+        +Pipeline pipeline
+        +Dict metrics
+        +String trained_at
+        +List~String~ feature_names
+        +build_pipeline(n_estimators: int, max_depth: int, random_state: int)$ Pipeline
+        +train_model(dataset_path: Path, output_path: Path)$ Dict
+        +export_model(pipeline: Pipeline, metrics: Dict, output_path: Path)$ void
+        +load_model(path: Path)$ Dict
+        +predict_flow(pipeline: Pipeline, features: List~float~)$ Tuple~int, float~
+    }
+
+    BaseEstimator &lt;|-- InfinityReplacer : hereda
+    TransformerMixin &lt;|-- InfinityReplacer : hereda
+    BaseEstimator &lt;|-- NaNImputer : hereda
+    TransformerMixin &lt;|-- NaNImputer : hereda
+    BaseEstimator &lt;|-- FeatureScaler : hereda
+    TransformerMixin &lt;|-- FeatureScaler : hereda
+
+    MLPipelineBundle *-- InfinityReplacer : paso 1 (reemplazo inf)
+    MLPipelineBundle *-- NaNImputer : paso 2 (imputacion nan)
+    MLPipelineBundle *-- FeatureScaler : paso 3 (escalado z-score)
+    MLPipelineBundle *-- RandomForestClassifier : paso 4 (clasificador)</textarea>
+    </section>
+    
+    <section class="diagram-card" id="diag-3">
+        <div class="diagram-header">
+            <div>
+                <span class="badge">Diagrama 3</span>
+                <h2>3. Módulo de Persistencia y Capa de Base de Datos (`src.api.database`)</h2>
+                <p class="desc">El subsistema de persistencia implementa el patrón Repository con una arquitectura de conmutación por error (failover) de alta disponibilidad: PostgreSQL como motor primario empresarial y SQLite como motor de respaldo local con tolerancia a desconexi...</p>
+            </div>
+            <div class="actions">
+                <a href="https://mermaid.live/edit#eyJjb2RlIjogImNsYXNzRGlhZ3JhbVxuICAgIGRpcmVjdGlvbiBUQlxuXG4gICAgY2xhc3MgRGF0YWJhc2VSZXBvc2l0b3J5IHtcbiAgICAgICAgPDxpbnRlcmZhY2U+PlxuICAgICAgICArY3JlYXRlX3VzZXIodXNlcm5hbWU6IFN0cmluZywgZW1haWw6IFN0cmluZywgcGFzc3dvcmRfaGFzaDogU3RyaW5nLCBmdWxsX25hbWU6IFN0cmluZywgcm9sZTogU3RyaW5nKSBpbnRcbiAgICAgICAgK2dldF91c2VyX2J5X3VzZXJuYW1lKHVzZXJuYW1lOiBTdHJpbmcpIERpY3RcbiAgICAgICAgK2dldF91c2VyX2J5X2VtYWlsKGVtYWlsOiBTdHJpbmcpIERpY3RcbiAgICAgICAgK2dldF91c2VyX2J5X2lkKHVzZXJfaWQ6IGludCkgRGljdFxuICAgICAgICArdXBkYXRlX2xhc3RfbG9naW4odXNlcl9pZDogaW50KSB2b2lkXG4gICAgICAgICtnZXRfYWxsX3VzZXJzKCkgTGlzdH5EaWN0flxuICAgICAgICArYWRkX2luY2lkZW50KHJlY29yZDogRGljdCkgaW50XG4gICAgICAgICtnZXRfaW5jaWRlbnRfYnlfaWQoaW5jaWRlbnRfaWQ6IGludCkgRGljdFxuICAgICAgICArZ2V0X2luY2lkZW50cyhwYWdlOiBpbnQsIHNpemU6IGludCwgZmlsdGVyX3R5cGU6IFN0cmluZywgc3RhcnRfZGF0ZTogU3RyaW5nLCBlbmRfZGF0ZTogU3RyaW5nKSBUdXBsZX5MaXN0fkRpY3R+LCBpbnR+XG4gICAgICAgICtnZXRfYWxsX2luY2lkZW50c19mb3JfZXhwb3J0KGZpbHRlcl90eXBlOiBTdHJpbmcsIHN0YXJ0X2RhdGU6IFN0cmluZywgZW5kX2RhdGU6IFN0cmluZykgTGlzdH5EaWN0flxuICAgICAgICArZ2V0X2xhdGVzdF90aHJlYXRzKGNvdW50OiBpbnQpIExpc3R+RGljdH5cbiAgICAgICAgK2dldF9pbmNpZGVudF9zdGF0cygpIERpY3RcbiAgICAgICAgK2dldF90aHJlYXRfY291bnQoKSBpbnRcbiAgICAgICAgK2FkZF9hdWRpdF9sb2coYWN0aW9uOiBTdHJpbmcsIGRlc2NyaXB0aW9uOiBTdHJpbmcsIHVzZXJfaWQ6IGludCwgdXNlcm5hbWU6IFN0cmluZywgaXBfYWRkcmVzczogU3RyaW5nKSB2b2lkXG4gICAgICAgICtnZXRfYXVkaXRfbG9ncyhwYWdlOiBpbnQsIHNpemU6IGludCkgVHVwbGV+TGlzdH5EaWN0fiwgaW50flxuICAgICAgICArbWlncmF0ZV9mcm9tX2pzb24oanNvbl9wYXRoOiBQYXRoKSBpbnRcbiAgICAgICAgK2Nsb3NlKCkgdm9pZFxuICAgIH1cblxuICAgIGNsYXNzIFBvc3RncmVzRGF0YWJhc2Uge1xuICAgICAgICAtU3RyaW5nIGhvc3RcbiAgICAgICAgLWludCBwb3J0XG4gICAgICAgIC1TdHJpbmcgdXNlclxuICAgICAgICAtU3RyaW5nIHBhc3N3b3JkXG4gICAgICAgIC1TdHJpbmcgZGJuYW1lXG4gICAgICAgIC1Db25uZWN0aW9uIGNvbm5cbiAgICAgICAgLUxvY2sgX2xvY2tcbiAgICAgICAgLWVuc3VyZV9jb25uZWN0aW9uKCkgdm9pZFxuICAgICAgICAtY3JlYXRlX3RhYmxlcygpIHZvaWRcbiAgICAgICAgK2NyZWF0ZV91c2VyKHVzZXJuYW1lOiBTdHJpbmcsIGVtYWlsOiBTdHJpbmcsIHBhc3N3b3JkX2hhc2g6IFN0cmluZywgZnVsbF9uYW1lOiBTdHJpbmcsIHJvbGU6IFN0cmluZykgaW50XG4gICAgICAgICthZGRfaW5jaWRlbnQocmVjb3JkOiBEaWN0KSBpbnRcbiAgICAgICAgK2dldF9pbmNpZGVudF9zdGF0cygpIERpY3RcbiAgICAgICAgK2FkZF9hdWRpdF9sb2coYWN0aW9uOiBTdHJpbmcsIGRlc2NyaXB0aW9uOiBTdHJpbmcsIHVzZXJfaWQ6IGludCwgdXNlcm5hbWU6IFN0cmluZywgaXBfYWRkcmVzczogU3RyaW5nKSB2b2lkXG4gICAgICAgICtjbG9zZSgpIHZvaWRcbiAgICB9XG5cbiAgICBjbGFzcyBTUUxpdGVEYXRhYmFzZSB7XG4gICAgICAgIC1QYXRoIGRiX3BhdGhcbiAgICAgICAgLUxvY2sgX2xvY2tcbiAgICAgICAgLWNyZWF0ZV90YWJsZXMoKSB2b2lkXG4gICAgICAgICtjcmVhdGVfdXNlcih1c2VybmFtZTogU3RyaW5nLCBlbWFpbDogU3RyaW5nLCBwYXNzd29yZF9oYXNoOiBTdHJpbmcsIGZ1bGxfbmFtZTogU3RyaW5nLCByb2xlOiBTdHJpbmcpIGludFxuICAgICAgICArYWRkX2luY2lkZW50KHJlY29yZDogRGljdCkgaW50XG4gICAgICAgICtnZXRfaW5jaWRlbnRfc3RhdHMoKSBEaWN0XG4gICAgICAgICthZGRfYXVkaXRfbG9nKGFjdGlvbjogU3RyaW5nLCBkZXNjcmlwdGlvbjogU3RyaW5nLCB1c2VyX2lkOiBpbnQsIHVzZXJuYW1lOiBTdHJpbmcsIGlwX2FkZHJlc3M6IFN0cmluZykgdm9pZFxuICAgICAgICArY2xvc2UoKSB2b2lkXG4gICAgfVxuXG4gICAgY2xhc3MgRGF0YWJhc2VGYWN0b3J5IHtcbiAgICAgICAgLURhdGFiYXNlUmVwb3NpdG9yeSBfaW5zdGFuY2UkXG4gICAgICAgIC1Mb2NrIF9mYWN0b3J5X2xvY2skXG4gICAgICAgICtnZXRfZGF0YWJhc2UoKSQgRGF0YWJhc2VSZXBvc2l0b3J5XG4gICAgfVxuXG4gICAgRGF0YWJhc2VSZXBvc2l0b3J5IDx8Li4gUG9zdGdyZXNEYXRhYmFzZSA6IGltcGxlbWVudGEgKG1vdG9yIHByaW1hcmlvKVxuICAgIERhdGFiYXNlUmVwb3NpdG9yeSA8fC4uIFNRTGl0ZURhdGFiYXNlIDogaW1wbGVtZW50YSAobW90b3Igc2VjdW5kYXJpbyBmYWxsYmFjaylcbiAgICBEYXRhYmFzZUZhY3RvcnkgLi4+IERhdGFiYXNlUmVwb3NpdG9yeSA6IGNvbnN0cnV5ZSBlIGlueWVjdGEgU2luZ2xldG9uXG4gICAgRGF0YWJhc2VGYWN0b3J5IC4uPiBQb3N0Z3Jlc0RhdGFiYXNlIDogaW5pY2lhbGl6YSBwcmltYXJpb1xuICAgIERhdGFiYXNlRmFjdG9yeSAuLj4gU1FMaXRlRGF0YWJhc2UgOiBpbmljaWFsaXphIHJlc3BhbGRvIHNpIFBHIGZhbGxhIiwgIm1lcm1haWQiOiB7InRoZW1lIjogImRlZmF1bHQifX0=" target="_blank" class="btn btn-primary" title="Editar y descargar en PNG/SVG en Mermaid Live">Abrir en Mermaid Live</a>
+                <button onclick="copyCode('code-3')" class="btn btn-secondary" title="Copiar codigo fuente UML">Copiar Codigo</button>
+            </div>
+        </div>
+        <div class="diagram-render">
+            <div class="mermaid">
+classDiagram
+    direction TB
+
+    class DatabaseRepository {
+        <<interface>>
+        +create_user(username: String, email: String, password_hash: String, full_name: String, role: String) int
+        +get_user_by_username(username: String) Dict
+        +get_user_by_email(email: String) Dict
+        +get_user_by_id(user_id: int) Dict
+        +update_last_login(user_id: int) void
+        +get_all_users() List~Dict~
+        +add_incident(record: Dict) int
+        +get_incident_by_id(incident_id: int) Dict
+        +get_incidents(page: int, size: int, filter_type: String, start_date: String, end_date: String) Tuple~List~Dict~, int~
+        +get_all_incidents_for_export(filter_type: String, start_date: String, end_date: String) List~Dict~
+        +get_latest_threats(count: int) List~Dict~
+        +get_incident_stats() Dict
+        +get_threat_count() int
+        +add_audit_log(action: String, description: String, user_id: int, username: String, ip_address: String) void
+        +get_audit_logs(page: int, size: int) Tuple~List~Dict~, int~
+        +migrate_from_json(json_path: Path) int
+        +close() void
+    }
+
+    class PostgresDatabase {
+        -String host
+        -int port
+        -String user
+        -String password
+        -String dbname
+        -Connection conn
+        -Lock _lock
+        -ensure_connection() void
+        -create_tables() void
+        +create_user(username: String, email: String, password_hash: String, full_name: String, role: String) int
+        +add_incident(record: Dict) int
+        +get_incident_stats() Dict
+        +add_audit_log(action: String, description: String, user_id: int, username: String, ip_address: String) void
+        +close() void
+    }
+
+    class SQLiteDatabase {
+        -Path db_path
+        -Lock _lock
+        -create_tables() void
+        +create_user(username: String, email: String, password_hash: String, full_name: String, role: String) int
+        +add_incident(record: Dict) int
+        +get_incident_stats() Dict
+        +add_audit_log(action: String, description: String, user_id: int, username: String, ip_address: String) void
+        +close() void
+    }
+
+    class DatabaseFactory {
+        -DatabaseRepository _instance$
+        -Lock _factory_lock$
+        +get_database()$ DatabaseRepository
+    }
+
+    DatabaseRepository <|.. PostgresDatabase : implementa (motor primario)
+    DatabaseRepository <|.. SQLiteDatabase : implementa (motor secundario fallback)
+    DatabaseFactory ..> DatabaseRepository : construye e inyecta Singleton
+    DatabaseFactory ..> PostgresDatabase : inicializa primario
+    DatabaseFactory ..> SQLiteDatabase : inicializa respaldo si PG falla
+            </div>
+        </div>
+        <textarea id="code-3" class="hidden-code" readonly>classDiagram
+    direction TB
+
+    class DatabaseRepository {
+        &lt;&lt;interface&gt;&gt;
+        +create_user(username: String, email: String, password_hash: String, full_name: String, role: String) int
+        +get_user_by_username(username: String) Dict
+        +get_user_by_email(email: String) Dict
+        +get_user_by_id(user_id: int) Dict
+        +update_last_login(user_id: int) void
+        +get_all_users() List~Dict~
+        +add_incident(record: Dict) int
+        +get_incident_by_id(incident_id: int) Dict
+        +get_incidents(page: int, size: int, filter_type: String, start_date: String, end_date: String) Tuple~List~Dict~, int~
+        +get_all_incidents_for_export(filter_type: String, start_date: String, end_date: String) List~Dict~
+        +get_latest_threats(count: int) List~Dict~
+        +get_incident_stats() Dict
+        +get_threat_count() int
+        +add_audit_log(action: String, description: String, user_id: int, username: String, ip_address: String) void
+        +get_audit_logs(page: int, size: int) Tuple~List~Dict~, int~
+        +migrate_from_json(json_path: Path) int
+        +close() void
+    }
+
+    class PostgresDatabase {
+        -String host
+        -int port
+        -String user
+        -String password
+        -String dbname
+        -Connection conn
+        -Lock _lock
+        -ensure_connection() void
+        -create_tables() void
+        +create_user(username: String, email: String, password_hash: String, full_name: String, role: String) int
+        +add_incident(record: Dict) int
+        +get_incident_stats() Dict
+        +add_audit_log(action: String, description: String, user_id: int, username: String, ip_address: String) void
+        +close() void
+    }
+
+    class SQLiteDatabase {
+        -Path db_path
+        -Lock _lock
+        -create_tables() void
+        +create_user(username: String, email: String, password_hash: String, full_name: String, role: String) int
+        +add_incident(record: Dict) int
+        +get_incident_stats() Dict
+        +add_audit_log(action: String, description: String, user_id: int, username: String, ip_address: String) void
+        +close() void
+    }
+
+    class DatabaseFactory {
+        -DatabaseRepository _instance$
+        -Lock _factory_lock$
+        +get_database()$ DatabaseRepository
+    }
+
+    DatabaseRepository &lt;|.. PostgresDatabase : implementa (motor primario)
+    DatabaseRepository &lt;|.. SQLiteDatabase : implementa (motor secundario fallback)
+    DatabaseFactory ..&gt; DatabaseRepository : construye e inyecta Singleton
+    DatabaseFactory ..&gt; PostgresDatabase : inicializa primario
+    DatabaseFactory ..&gt; SQLiteDatabase : inicializa respaldo si PG falla</textarea>
+    </section>
+    
+    <section class="diagram-card" id="diag-4">
+        <div class="diagram-header">
+            <div>
+                <span class="badge">Diagrama 4</span>
+                <h2>4. Módulo de Auditoría de Red y Escaneo de Superficie IoT (`src.auditor`)</h2>
+                <p class="desc">Proporciona capacidades proactivas de reconocimiento de hosts activos y escaneo de puertos de transporte sobre subredes IoT, asociando cada puerto descubierto a un catálogo de vulnerabilidades conocidas y comandos de remediación....</p>
+            </div>
+            <div class="actions">
+                <a href="https://mermaid.live/edit#eyJjb2RlIjogImNsYXNzRGlhZ3JhbVxuICAgIGRpcmVjdGlvbiBUQlxuXG4gICAgY2xhc3MgTm1hcE5vdEF2YWlsYWJsZUVycm9yIHtcbiAgICAgICAgPDxleGNlcHRpb24+PlxuICAgICAgICArU3RyaW5nIG1lc3NhZ2VcbiAgICB9XG5cbiAgICBjbGFzcyBQb3J0U2Nhbm5lciB7XG4gICAgICAgIC1ubWFwLlBvcnRTY2FubmVyIF9zY2FubmVyXG4gICAgICAgIC1jaGVja19ubWFwX2F2YWlsYWJsZSgpIHZvaWRcbiAgICAgICAgK3NjYW5faG9zdCh0YXJnZXQ6IFN0cmluZywgcG9ydHM6IFN0cmluZykgRGljdFxuICAgICAgICArcGluZ19zd2VlcChzdWJuZXQ6IFN0cmluZykgRGljdFxuICAgICAgICArZ2V0X3NlcnZpY2VfY2F0YWxvZygpJCBEaWN0fmludCwgRGljdH5cbiAgICAgICAgK2NsYXNzaWZ5X3BvcnRfcmlzayhwb3J0OiBpbnQpJCBTdHJpbmdcbiAgICB9XG5cbiAgICBjbGFzcyBTZWN1cml0eVJlY29tbWVuZGVyIHtcbiAgICAgICAgPDx1dGlsaXR5Pj5cbiAgICAgICAgK2dldF9wb3J0X21pdGlnYXRpb24ocG9ydDogaW50KSQgU3RyaW5nXG4gICAgICAgICtnZXRfc2V2ZXJpdHlfYWN0aW9uKHNldmVyaXR5OiBTdHJpbmcpJCBEaWN0flN0cmluZywgU3RyaW5nflxuICAgICAgICArZ2V0X2ZpcmV3YWxsX2NvbW1hbmQoc3JjX2lwOiBTdHJpbmcpJCBTdHJpbmdcbiAgICB9XG5cbiAgICBjbGFzcyBTY2FuUmVxdWVzdCB7XG4gICAgICAgIDw8UHlkYW50aWM+PlxuICAgICAgICArU3RyaW5nIHRhcmdldFxuICAgICAgICArU3RyaW5nIHBvcnRzXG4gICAgICAgICtTdHJpbmcgc2Nhbl90eXBlXG4gICAgfVxuXG4gICAgY2xhc3MgU2NhblBvcnRSZXN1bHQge1xuICAgICAgICA8PFB5ZGFudGljPj5cbiAgICAgICAgK2ludCBwb3J0XG4gICAgICAgICtTdHJpbmcgcHJvdG9jb2xcbiAgICAgICAgK1N0cmluZyBzdGF0ZVxuICAgICAgICArU3RyaW5nIHNlcnZpY2VcbiAgICAgICAgK1N0cmluZyB2ZXJzaW9uXG4gICAgICAgICtTdHJpbmcgcHJvZHVjdFxuICAgIH1cblxuICAgIGNsYXNzIFNjYW5Ib3N0UmVzdWx0IHtcbiAgICAgICAgPDxQeWRhbnRpYz4+XG4gICAgICAgICtTdHJpbmcgaXBcbiAgICAgICAgK1N0cmluZyBob3N0bmFtZVxuICAgICAgICArU3RyaW5nIHN0YXRlXG4gICAgICAgICtMaXN0flNjYW5Qb3J0UmVzdWx0fiBvcGVuX3BvcnRzXG4gICAgICAgICtEaWN0flN0cmluZywgaW50fiByaXNrX3N1bW1hcnlcbiAgICB9XG5cbiAgICBjbGFzcyBTY2FuUmVzcG9uc2Uge1xuICAgICAgICA8PFB5ZGFudGljPj5cbiAgICAgICAgK1N0cmluZyB0YXJnZXRcbiAgICAgICAgK1N0cmluZyBzdGF0dXNcbiAgICAgICAgK0xpc3R+U2Nhbkhvc3RSZXN1bHR+IGhvc3RzXG4gICAgICAgICtTdHJpbmcgZXJyb3JcbiAgICB9XG5cbiAgICBQb3J0U2Nhbm5lciAuLj4gTm1hcE5vdEF2YWlsYWJsZUVycm9yIDogbGFuemEgc2kgTm1hcCBubyBlc3RhIGluc3RhbGFkb1xuICAgIFBvcnRTY2FubmVyIC4uPiBTZWN1cml0eVJlY29tbWVuZGVyIDogY29uc3VsdGEgbWl0aWdhY2lvbiB5IGhhcmRlbmluZ1xuICAgIFNjYW5Ib3N0UmVzdWx0ICotLSBTY2FuUG9ydFJlc3VsdCA6IGNvbnRpZW5lIGxpc3RhIGRlIHB1ZXJ0b3NcbiAgICBTY2FuUmVzcG9uc2UgKi0tIFNjYW5Ib3N0UmVzdWx0IDogY29udGllbmUgbGlzdGEgZGUgaG9zdHNcbiAgICBQb3J0U2Nhbm5lciAuLj4gU2NhblJlc3BvbnNlIDogZ2VuZXJhIHJlcG9ydGUgZXN0cnVjdHVyYWRvIiwgIm1lcm1haWQiOiB7InRoZW1lIjogImRlZmF1bHQifX0=" target="_blank" class="btn btn-primary" title="Editar y descargar en PNG/SVG en Mermaid Live">Abrir en Mermaid Live</a>
+                <button onclick="copyCode('code-4')" class="btn btn-secondary" title="Copiar codigo fuente UML">Copiar Codigo</button>
+            </div>
+        </div>
+        <div class="diagram-render">
+            <div class="mermaid">
+classDiagram
+    direction TB
+
+    class NmapNotAvailableError {
+        <<exception>>
+        +String message
+    }
+
+    class PortScanner {
+        -nmap.PortScanner _scanner
+        -check_nmap_available() void
+        +scan_host(target: String, ports: String) Dict
+        +ping_sweep(subnet: String) Dict
+        +get_service_catalog()$ Dict~int, Dict~
+        +classify_port_risk(port: int)$ String
+    }
+
+    class SecurityRecommender {
+        <<utility>>
+        +get_port_mitigation(port: int)$ String
+        +get_severity_action(severity: String)$ Dict~String, String~
+        +get_firewall_command(src_ip: String)$ String
+    }
+
+    class ScanRequest {
+        <<Pydantic>>
+        +String target
+        +String ports
+        +String scan_type
+    }
+
+    class ScanPortResult {
+        <<Pydantic>>
+        +int port
+        +String protocol
+        +String state
+        +String service
+        +String version
+        +String product
+    }
+
+    class ScanHostResult {
+        <<Pydantic>>
+        +String ip
+        +String hostname
+        +String state
+        +List~ScanPortResult~ open_ports
+        +Dict~String, int~ risk_summary
+    }
+
+    class ScanResponse {
+        <<Pydantic>>
+        +String target
+        +String status
+        +List~ScanHostResult~ hosts
+        +String error
+    }
+
+    PortScanner ..> NmapNotAvailableError : lanza si Nmap no esta instalado
+    PortScanner ..> SecurityRecommender : consulta mitigacion y hardening
+    ScanHostResult *-- ScanPortResult : contiene lista de puertos
+    ScanResponse *-- ScanHostResult : contiene lista de hosts
+    PortScanner ..> ScanResponse : genera reporte estructurado
+            </div>
+        </div>
+        <textarea id="code-4" class="hidden-code" readonly>classDiagram
+    direction TB
+
+    class NmapNotAvailableError {
+        &lt;&lt;exception&gt;&gt;
+        +String message
+    }
+
+    class PortScanner {
+        -nmap.PortScanner _scanner
+        -check_nmap_available() void
+        +scan_host(target: String, ports: String) Dict
+        +ping_sweep(subnet: String) Dict
+        +get_service_catalog()$ Dict~int, Dict~
+        +classify_port_risk(port: int)$ String
+    }
+
+    class SecurityRecommender {
+        &lt;&lt;utility&gt;&gt;
+        +get_port_mitigation(port: int)$ String
+        +get_severity_action(severity: String)$ Dict~String, String~
+        +get_firewall_command(src_ip: String)$ String
+    }
+
+    class ScanRequest {
+        &lt;&lt;Pydantic&gt;&gt;
+        +String target
+        +String ports
+        +String scan_type
+    }
+
+    class ScanPortResult {
+        &lt;&lt;Pydantic&gt;&gt;
+        +int port
+        +String protocol
+        +String state
+        +String service
+        +String version
+        +String product
+    }
+
+    class ScanHostResult {
+        &lt;&lt;Pydantic&gt;&gt;
+        +String ip
+        +String hostname
+        +String state
+        +List~ScanPortResult~ open_ports
+        +Dict~String, int~ risk_summary
+    }
+
+    class ScanResponse {
+        &lt;&lt;Pydantic&gt;&gt;
+        +String target
+        +String status
+        +List~ScanHostResult~ hosts
+        +String error
+    }
+
+    PortScanner ..&gt; NmapNotAvailableError : lanza si Nmap no esta instalado
+    PortScanner ..&gt; SecurityRecommender : consulta mitigacion y hardening
+    ScanHostResult *-- ScanPortResult : contiene lista de puertos
+    ScanResponse *-- ScanHostResult : contiene lista de hosts
+    PortScanner ..&gt; ScanResponse : genera reporte estructurado</textarea>
+    </section>
+    
+    <section class="diagram-card" id="diag-5">
+        <div class="diagram-header">
+            <div>
+                <span class="badge">Diagrama 5</span>
+                <h2>5. Módulo API REST, WebSockets y Autenticación JWT (`src.api`)</h2>
+                <p class="desc">El subsistema de presentación y servicios desacopla la lógica del backend mediante FastAPI, proveyendo validación estricta de esquemas, endpoints RESTful, seguridad basada en tokens JWT y streaming bidireccional asíncrono con WebSockets....</p>
+            </div>
+            <div class="actions">
+                <a href="https://mermaid.live/edit#eyJjb2RlIjogImNsYXNzRGlhZ3JhbVxuICAgIGRpcmVjdGlvbiBUQlxuXG4gICAgY2xhc3MgQmFzZU1vZGVsIHtcbiAgICAgICAgPDxweWRhbnRpYz4+XG4gICAgfVxuXG4gICAgY2xhc3MgU3RhdHVzUmVzcG9uc2Uge1xuICAgICAgICArU3RyaW5nIHN0YXR1c1xuICAgICAgICArYm9vbGVhbiBzbmlmZmVyX2FjdGl2ZVxuICAgICAgICAraW50IHRvdGFsX2Zsb3dzXG4gICAgICAgICtpbnQgdG90YWxfdGhyZWF0c1xuICAgICAgICAraW50IHRvdGFsX25vcm1hbFxuICAgICAgICArZmxvYXQgdXB0aW1lX3NlY29uZHNcbiAgICAgICAgK2Jvb2xlYW4gbW9kZWxfbG9hZGVkXG4gICAgfVxuXG4gICAgY2xhc3MgSW5jaWRlbnRSZXNwb25zZSB7XG4gICAgICAgICtpbnQgaWRcbiAgICAgICAgK1N0cmluZyBzcmNfaXBcbiAgICAgICAgK1N0cmluZyBkc3RfaXBcbiAgICAgICAgK2ludCBzcmNfcG9ydFxuICAgICAgICAraW50IGRzdF9wb3J0XG4gICAgICAgICtpbnQgcHJvdG9jb2xcbiAgICAgICAgK1N0cmluZyBwcm90b19uYW1lXG4gICAgICAgICtmbG9hdCBkdXJhdGlvblxuICAgICAgICAraW50IG9yaWdfYnl0ZXNcbiAgICAgICAgK2ludCByZXNwX2J5dGVzXG4gICAgICAgICtpbnQgb3JpZ19wa3RzXG4gICAgICAgICtpbnQgcmVzcF9wa3RzXG4gICAgICAgICtpbnQgdG90YWxfYnl0ZXNcbiAgICAgICAgK2ludCB0b3RhbF9wa3RzXG4gICAgICAgICtTdHJpbmcgdGltZXN0YW1wXG4gICAgICAgICtpbnQgcHJlZGljdGlvblxuICAgICAgICArU3RyaW5nIGxhYmVsXG4gICAgICAgICtmbG9hdCBjb25maWRlbmNlXG4gICAgICAgICtpbnQgaXNfdGhyZWF0XG4gICAgICAgICtTdHJpbmcgc2V2ZXJpdHlcbiAgICAgICAgK1N0cmluZyByZWNvbW1lbmRhdGlvblxuICAgIH1cblxuICAgIGNsYXNzIEluY2lkZW50TGlzdFJlc3BvbnNlIHtcbiAgICAgICAgK0xpc3R+SW5jaWRlbnRSZXNwb25zZX4gaW5jaWRlbnRzXG4gICAgICAgICtpbnQgcGFnZVxuICAgICAgICAraW50IHNpemVcbiAgICAgICAgK2ludCB0b3RhbFxuICAgICAgICAraW50IHRvdGFsX3BhZ2VzXG4gICAgfVxuXG4gICAgY2xhc3MgQ29ubmVjdGlvbk1hbmFnZXIge1xuICAgICAgICArTGlzdH5XZWJTb2NrZXR+IGFjdGl2ZV9jb25uZWN0aW9uc1xuICAgICAgICArY29ubmVjdCh3ZWJzb2NrZXQ6IFdlYlNvY2tldCkgdm9pZFxuICAgICAgICArZGlzY29ubmVjdCh3ZWJzb2NrZXQ6IFdlYlNvY2tldCkgdm9pZFxuICAgICAgICArYnJvYWRjYXN0KG1lc3NhZ2U6IFN0cmluZykgdm9pZFxuICAgIH1cblxuICAgIGNsYXNzIEFsZXJ0V1NNZXNzYWdlIHtcbiAgICAgICAgK1N0cmluZyB0eXBlXG4gICAgICAgICtJbmNpZGVudFJlc3BvbnNlIGluY2lkZW50XG4gICAgfVxuXG4gICAgY2xhc3MgVGVsZW1ldHJ5V1NNZXNzYWdlIHtcbiAgICAgICAgK1N0cmluZyB0eXBlXG4gICAgICAgICtib29sZWFuIHNuaWZmZXJfYWN0aXZlXG4gICAgICAgICtpbnQgdG90YWxfcGFja2V0c1xuICAgICAgICAraW50IGFjdGl2ZV9mbG93c1xuICAgICAgICAraW50IHRvdGFsX2Zsb3dzXG4gICAgICAgICtpbnQgdG90YWxfdGhyZWF0c1xuICAgICAgICAraW50IHRvdGFsX25vcm1hbFxuICAgIH1cblxuICAgIGNsYXNzIEF1dGhTZXJ2aWNlIHtcbiAgICAgICAgPDx1dGlsaXR5Pj5cbiAgICAgICAgLVN0cmluZyBTRUNSRVRfS0VZJFxuICAgICAgICAtU3RyaW5nIEFMR09SSVRITSRcbiAgICAgICAgLWludCBBQ0NFU1NfVE9LRU5fRVhQSVJFX0hPVVJTJFxuICAgICAgICAraGFzaF9wYXNzd29yZChwYXNzd29yZDogU3RyaW5nKSQgU3RyaW5nXG4gICAgICAgICt2ZXJpZnlfcGFzc3dvcmQocGxhaW46IFN0cmluZywgaGFzaGVkOiBTdHJpbmcpJCBib29sZWFuXG4gICAgICAgICtjcmVhdGVfdG9rZW4odXNlcl9pZDogaW50LCB1c2VybmFtZTogU3RyaW5nLCByb2xlOiBTdHJpbmcpJCBTdHJpbmdcbiAgICAgICAgK2RlY29kZV90b2tlbih0b2tlbjogU3RyaW5nKSQgRGljdFxuICAgIH1cblxuICAgIGNsYXNzIExvZ2luUmVxdWVzdCB7XG4gICAgICAgICtTdHJpbmcgdXNlcm5hbWVcbiAgICAgICAgK1N0cmluZyBwYXNzd29yZFxuICAgIH1cblxuICAgIGNsYXNzIFJlZ2lzdGVyUmVxdWVzdCB7XG4gICAgICAgICtTdHJpbmcgdXNlcm5hbWVcbiAgICAgICAgK1N0cmluZyBlbWFpbFxuICAgICAgICArU3RyaW5nIHBhc3N3b3JkXG4gICAgICAgICtTdHJpbmcgZnVsbF9uYW1lXG4gICAgICAgICt2YWxpZGF0ZV9lbWFpbCh2OiBTdHJpbmcpJCBTdHJpbmdcbiAgICAgICAgK3ZhbGlkYXRlX3VzZXJuYW1lKHY6IFN0cmluZykkIFN0cmluZ1xuICAgIH1cblxuICAgIGNsYXNzIEF1dGhSZXNwb25zZSB7XG4gICAgICAgICtTdHJpbmcgdG9rZW5cbiAgICAgICAgK1N0cmluZyB0b2tlbl90eXBlXG4gICAgICAgICtVc2VyUHVibGljIHVzZXJcbiAgICB9XG5cbiAgICBjbGFzcyBVc2VyUHVibGljIHtcbiAgICAgICAgK2ludCBpZFxuICAgICAgICArU3RyaW5nIHVzZXJuYW1lXG4gICAgICAgICtTdHJpbmcgZW1haWxcbiAgICAgICAgK1N0cmluZyBmdWxsX25hbWVcbiAgICAgICAgK1N0cmluZyByb2xlXG4gICAgICAgICtpbnQgaXNfYWN0aXZlXG4gICAgICAgICtTdHJpbmcgY3JlYXRlZF9hdFxuICAgICAgICArU3RyaW5nIGxhc3RfbG9naW5cbiAgICB9XG5cbiAgICBCYXNlTW9kZWwgPHwtLSBTdGF0dXNSZXNwb25zZVxuICAgIEJhc2VNb2RlbCA8fC0tIEluY2lkZW50UmVzcG9uc2VcbiAgICBCYXNlTW9kZWwgPHwtLSBJbmNpZGVudExpc3RSZXNwb25zZVxuICAgIEJhc2VNb2RlbCA8fC0tIEFsZXJ0V1NNZXNzYWdlXG4gICAgQmFzZU1vZGVsIDx8LS0gVGVsZW1ldHJ5V1NNZXNzYWdlXG4gICAgQmFzZU1vZGVsIDx8LS0gTG9naW5SZXF1ZXN0XG4gICAgQmFzZU1vZGVsIDx8LS0gUmVnaXN0ZXJSZXF1ZXN0XG4gICAgQmFzZU1vZGVsIDx8LS0gQXV0aFJlc3BvbnNlXG4gICAgQmFzZU1vZGVsIDx8LS0gVXNlclB1YmxpY1xuXG4gICAgSW5jaWRlbnRMaXN0UmVzcG9uc2UgKi0tIEluY2lkZW50UmVzcG9uc2UgOiBwYWdpbmEgZGUgaW5jaWRlbnRlc1xuICAgIEFsZXJ0V1NNZXNzYWdlICotLSBJbmNpZGVudFJlc3BvbnNlIDogcGF5bG9hZCBkZSBhbGVydGFcbiAgICBBdXRoUmVzcG9uc2UgKi0tIFVzZXJQdWJsaWMgOiB1c3VhcmlvIGF1dGVudGljYWRvXG4gICAgQ29ubmVjdGlvbk1hbmFnZXIgLi4+IEFsZXJ0V1NNZXNzYWdlIDogdHJhbnNtaXRlIGEgY2xpZW50ZXNcbiAgICBDb25uZWN0aW9uTWFuYWdlciAuLj4gVGVsZW1ldHJ5V1NNZXNzYWdlIDogdHJhbnNtaXRlIGEgY2xpZW50ZXMiLCAibWVybWFpZCI6IHsidGhlbWUiOiAiZGVmYXVsdCJ9fQ==" target="_blank" class="btn btn-primary" title="Editar y descargar en PNG/SVG en Mermaid Live">Abrir en Mermaid Live</a>
+                <button onclick="copyCode('code-5')" class="btn btn-secondary" title="Copiar codigo fuente UML">Copiar Codigo</button>
+            </div>
+        </div>
+        <div class="diagram-render">
+            <div class="mermaid">
+classDiagram
+    direction TB
+
+    class BaseModel {
+        <<pydantic>>
+    }
+
+    class StatusResponse {
+        +String status
+        +boolean sniffer_active
+        +int total_flows
+        +int total_threats
+        +int total_normal
+        +float uptime_seconds
+        +boolean model_loaded
+    }
+
+    class IncidentResponse {
+        +int id
+        +String src_ip
+        +String dst_ip
+        +int src_port
+        +int dst_port
+        +int protocol
+        +String proto_name
+        +float duration
+        +int orig_bytes
+        +int resp_bytes
+        +int orig_pkts
+        +int resp_pkts
+        +int total_bytes
+        +int total_pkts
+        +String timestamp
+        +int prediction
+        +String label
+        +float confidence
+        +int is_threat
+        +String severity
+        +String recommendation
+    }
+
+    class IncidentListResponse {
+        +List~IncidentResponse~ incidents
+        +int page
+        +int size
+        +int total
+        +int total_pages
+    }
+
+    class ConnectionManager {
+        +List~WebSocket~ active_connections
+        +connect(websocket: WebSocket) void
+        +disconnect(websocket: WebSocket) void
+        +broadcast(message: String) void
+    }
+
+    class AlertWSMessage {
+        +String type
+        +IncidentResponse incident
+    }
+
+    class TelemetryWSMessage {
+        +String type
+        +boolean sniffer_active
+        +int total_packets
+        +int active_flows
+        +int total_flows
+        +int total_threats
+        +int total_normal
+    }
+
+    class AuthService {
+        <<utility>>
+        -String SECRET_KEY$
+        -String ALGORITHM$
+        -int ACCESS_TOKEN_EXPIRE_HOURS$
+        +hash_password(password: String)$ String
+        +verify_password(plain: String, hashed: String)$ boolean
+        +create_token(user_id: int, username: String, role: String)$ String
+        +decode_token(token: String)$ Dict
+    }
+
+    class LoginRequest {
+        +String username
+        +String password
+    }
+
+    class RegisterRequest {
+        +String username
+        +String email
+        +String password
+        +String full_name
+        +validate_email(v: String)$ String
+        +validate_username(v: String)$ String
+    }
+
+    class AuthResponse {
+        +String token
+        +String token_type
+        +UserPublic user
+    }
+
+    class UserPublic {
+        +int id
+        +String username
+        +String email
+        +String full_name
+        +String role
+        +int is_active
+        +String created_at
+        +String last_login
+    }
+
+    BaseModel <|-- StatusResponse
+    BaseModel <|-- IncidentResponse
+    BaseModel <|-- IncidentListResponse
+    BaseModel <|-- AlertWSMessage
+    BaseModel <|-- TelemetryWSMessage
+    BaseModel <|-- LoginRequest
+    BaseModel <|-- RegisterRequest
+    BaseModel <|-- AuthResponse
+    BaseModel <|-- UserPublic
+
+    IncidentListResponse *-- IncidentResponse : pagina de incidentes
+    AlertWSMessage *-- IncidentResponse : payload de alerta
+    AuthResponse *-- UserPublic : usuario autenticado
+    ConnectionManager ..> AlertWSMessage : transmite a clientes
+    ConnectionManager ..> TelemetryWSMessage : transmite a clientes
+            </div>
+        </div>
+        <textarea id="code-5" class="hidden-code" readonly>classDiagram
+    direction TB
+
+    class BaseModel {
+        &lt;&lt;pydantic&gt;&gt;
+    }
+
+    class StatusResponse {
+        +String status
+        +boolean sniffer_active
+        +int total_flows
+        +int total_threats
+        +int total_normal
+        +float uptime_seconds
+        +boolean model_loaded
+    }
+
+    class IncidentResponse {
+        +int id
+        +String src_ip
+        +String dst_ip
+        +int src_port
+        +int dst_port
+        +int protocol
+        +String proto_name
+        +float duration
+        +int orig_bytes
+        +int resp_bytes
+        +int orig_pkts
+        +int resp_pkts
+        +int total_bytes
+        +int total_pkts
+        +String timestamp
+        +int prediction
+        +String label
+        +float confidence
+        +int is_threat
+        +String severity
+        +String recommendation
+    }
+
+    class IncidentListResponse {
+        +List~IncidentResponse~ incidents
+        +int page
+        +int size
+        +int total
+        +int total_pages
+    }
+
+    class ConnectionManager {
+        +List~WebSocket~ active_connections
+        +connect(websocket: WebSocket) void
+        +disconnect(websocket: WebSocket) void
+        +broadcast(message: String) void
+    }
+
+    class AlertWSMessage {
+        +String type
+        +IncidentResponse incident
+    }
+
+    class TelemetryWSMessage {
+        +String type
+        +boolean sniffer_active
+        +int total_packets
+        +int active_flows
+        +int total_flows
+        +int total_threats
+        +int total_normal
+    }
+
+    class AuthService {
+        &lt;&lt;utility&gt;&gt;
+        -String SECRET_KEY$
+        -String ALGORITHM$
+        -int ACCESS_TOKEN_EXPIRE_HOURS$
+        +hash_password(password: String)$ String
+        +verify_password(plain: String, hashed: String)$ boolean
+        +create_token(user_id: int, username: String, role: String)$ String
+        +decode_token(token: String)$ Dict
+    }
+
+    class LoginRequest {
+        +String username
+        +String password
+    }
+
+    class RegisterRequest {
+        +String username
+        +String email
+        +String password
+        +String full_name
+        +validate_email(v: String)$ String
+        +validate_username(v: String)$ String
+    }
+
+    class AuthResponse {
+        +String token
+        +String token_type
+        +UserPublic user
+    }
+
+    class UserPublic {
+        +int id
+        +String username
+        +String email
+        +String full_name
+        +String role
+        +int is_active
+        +String created_at
+        +String last_login
+    }
+
+    BaseModel &lt;|-- StatusResponse
+    BaseModel &lt;|-- IncidentResponse
+    BaseModel &lt;|-- IncidentListResponse
+    BaseModel &lt;|-- AlertWSMessage
+    BaseModel &lt;|-- TelemetryWSMessage
+    BaseModel &lt;|-- LoginRequest
+    BaseModel &lt;|-- RegisterRequest
+    BaseModel &lt;|-- AuthResponse
+    BaseModel &lt;|-- UserPublic
+
+    IncidentListResponse *-- IncidentResponse : pagina de incidentes
+    AlertWSMessage *-- IncidentResponse : payload de alerta
+    AuthResponse *-- UserPublic : usuario autenticado
+    ConnectionManager ..&gt; AlertWSMessage : transmite a clientes
+    ConnectionManager ..&gt; TelemetryWSMessage : transmite a clientes</textarea>
+    </section>
+    
+    <section class="diagram-card" id="diag-6">
+        <div class="diagram-header">
+            <div>
+                <span class="badge">Diagrama 6</span>
+                <h2>6. Módulo de Configuración Global del Sistema (`config`)</h2>
+                <p class="desc">Centraliza todos los parámetros operativos del sistema en un objeto inmutable de configuración desacoplado del entorno, permitiendo inyección mediante variables de entorno (.env) o valores por defecto empresariales....</p>
+            </div>
+            <div class="actions">
+                <a href="https://mermaid.live/edit#eyJjb2RlIjogImNsYXNzRGlhZ3JhbVxuICAgIGRpcmVjdGlvbiBUQlxuXG4gICAgY2xhc3MgUGF0aHNDb25maWcge1xuICAgICAgICArUGF0aCBiYXNlXG4gICAgICAgICtQYXRoIGRhdGFfcmF3XG4gICAgICAgICtQYXRoIGRhdGFfcHJvY2Vzc2VkXG4gICAgICAgICtQYXRoIG1vZGVsc1xuICAgICAgICArUGF0aCB0cmFpbmVkX21vZGVsXG4gICAgICAgICtQYXRoIGFsZXJ0c19qc29uXG4gICAgICAgICtQYXRoIGRiX3NxbGl0ZVxuICAgICAgICArZW5zdXJlX2RpcnMoKSB2b2lkXG4gICAgfVxuXG4gICAgY2xhc3MgTUxDb25maWcge1xuICAgICAgICArZmxvYXQgdGVzdF9zaXplXG4gICAgICAgICtpbnQgcmFuZG9tX3N0YXRlXG4gICAgICAgICtpbnQgbl9lc3RpbWF0b3JzXG4gICAgICAgICtpbnQgbWF4X2RlcHRoXG4gICAgICAgICtTdHJpbmcgY2xhc3Nfd2VpZ2h0XG4gICAgICAgICtMaXN0flN0cmluZ34gZmVhdHVyZV9jb2x1bW5zXG4gICAgfVxuXG4gICAgY2xhc3MgU25pZmZlckNvbmZpZyB7XG4gICAgICAgICtTdHJpbmcgaW50ZXJmYWNlXG4gICAgICAgICtmbG9hdCBmbG93X3RpbWVvdXRcbiAgICAgICAgK2Zsb2F0IGZsdXNoX2ludGVydmFsXG4gICAgICAgICtTdHJpbmcgYnBmX2ZpbHRlclxuICAgICAgICArYm9vbGVhbiBwcm9taXNjdW91c1xuICAgIH1cblxuICAgIGNsYXNzIEF1ZGl0b3JDb25maWcge1xuICAgICAgICArU3RyaW5nIHRhcmdldF9wb3J0c1xuICAgICAgICAraW50IHNjYW5fdGltZW91dFxuICAgICAgICArU3RyaW5nIG5tYXBfYXJnc1xuICAgICAgICArRGljdH5pbnQsIERpY3R+IHNlcnZpY2VfY2F0YWxvZ1xuICAgIH1cblxuICAgIGNsYXNzIEFQSUNvbmZpZyB7XG4gICAgICAgICtTdHJpbmcgaG9zdFxuICAgICAgICAraW50IHBvcnRcbiAgICAgICAgK1R1cGxlflN0cmluZ34gY29yc19vcmlnaW5zXG4gICAgICAgICtmbG9hdCB3c19icm9hZGNhc3RfaW50ZXJ2YWxcbiAgICB9XG5cbiAgICBjbGFzcyBEYXRhYmFzZUNvbmZpZyB7XG4gICAgICAgICtTdHJpbmcgZW5naW5lXG4gICAgICAgICtTdHJpbmcgaG9zdFxuICAgICAgICAraW50IHBvcnRcbiAgICAgICAgK1N0cmluZyB1c2VyXG4gICAgICAgICtTdHJpbmcgcGFzc3dvcmRcbiAgICAgICAgK1N0cmluZyBkYm5hbWVcbiAgICB9XG5cbiAgICBjbGFzcyBTZXR0aW5ncyB7XG4gICAgICAgICtQYXRoc0NvbmZpZyBwYXRoc1xuICAgICAgICArTUxDb25maWcgbWxcbiAgICAgICAgK1NuaWZmZXJDb25maWcgc25pZmZlclxuICAgICAgICArQXVkaXRvckNvbmZpZyBhdWRpdG9yXG4gICAgICAgICtBUElDb25maWcgYXBpXG4gICAgICAgICtEYXRhYmFzZUNvbmZpZyBkYXRhYmFzZVxuICAgIH1cblxuICAgIFNldHRpbmdzICotLSBQYXRoc0NvbmZpZyA6IGNvbXBvbmVcbiAgICBTZXR0aW5ncyAqLS0gTUxDb25maWcgOiBjb21wb25lXG4gICAgU2V0dGluZ3MgKi0tIFNuaWZmZXJDb25maWcgOiBjb21wb25lXG4gICAgU2V0dGluZ3MgKi0tIEF1ZGl0b3JDb25maWcgOiBjb21wb25lXG4gICAgU2V0dGluZ3MgKi0tIEFQSUNvbmZpZyA6IGNvbXBvbmVcbiAgICBTZXR0aW5ncyAqLS0gRGF0YWJhc2VDb25maWcgOiBjb21wb25lIiwgIm1lcm1haWQiOiB7InRoZW1lIjogImRlZmF1bHQifX0=" target="_blank" class="btn btn-primary" title="Editar y descargar en PNG/SVG en Mermaid Live">Abrir en Mermaid Live</a>
+                <button onclick="copyCode('code-6')" class="btn btn-secondary" title="Copiar codigo fuente UML">Copiar Codigo</button>
+            </div>
+        </div>
+        <div class="diagram-render">
+            <div class="mermaid">
+classDiagram
+    direction TB
+
+    class PathsConfig {
+        +Path base
+        +Path data_raw
+        +Path data_processed
+        +Path models
+        +Path trained_model
+        +Path alerts_json
+        +Path db_sqlite
+        +ensure_dirs() void
+    }
+
+    class MLConfig {
+        +float test_size
+        +int random_state
+        +int n_estimators
+        +int max_depth
+        +String class_weight
+        +List~String~ feature_columns
+    }
+
+    class SnifferConfig {
+        +String interface
+        +float flow_timeout
+        +float flush_interval
+        +String bpf_filter
+        +boolean promiscuous
+    }
+
+    class AuditorConfig {
+        +String target_ports
+        +int scan_timeout
+        +String nmap_args
+        +Dict~int, Dict~ service_catalog
+    }
+
+    class APIConfig {
+        +String host
+        +int port
+        +Tuple~String~ cors_origins
+        +float ws_broadcast_interval
+    }
+
+    class DatabaseConfig {
+        +String engine
+        +String host
+        +int port
+        +String user
+        +String password
+        +String dbname
+    }
+
+    class Settings {
+        +PathsConfig paths
+        +MLConfig ml
+        +SnifferConfig sniffer
+        +AuditorConfig auditor
+        +APIConfig api
+        +DatabaseConfig database
+    }
+
+    Settings *-- PathsConfig : compone
+    Settings *-- MLConfig : compone
+    Settings *-- SnifferConfig : compone
+    Settings *-- AuditorConfig : compone
+    Settings *-- APIConfig : compone
+    Settings *-- DatabaseConfig : compone
+            </div>
+        </div>
+        <textarea id="code-6" class="hidden-code" readonly>classDiagram
+    direction TB
+
+    class PathsConfig {
+        +Path base
+        +Path data_raw
+        +Path data_processed
+        +Path models
+        +Path trained_model
+        +Path alerts_json
+        +Path db_sqlite
+        +ensure_dirs() void
+    }
+
+    class MLConfig {
+        +float test_size
+        +int random_state
+        +int n_estimators
+        +int max_depth
+        +String class_weight
+        +List~String~ feature_columns
+    }
+
+    class SnifferConfig {
+        +String interface
+        +float flow_timeout
+        +float flush_interval
+        +String bpf_filter
+        +boolean promiscuous
+    }
+
+    class AuditorConfig {
+        +String target_ports
+        +int scan_timeout
+        +String nmap_args
+        +Dict~int, Dict~ service_catalog
+    }
+
+    class APIConfig {
+        +String host
+        +int port
+        +Tuple~String~ cors_origins
+        +float ws_broadcast_interval
+    }
+
+    class DatabaseConfig {
+        +String engine
+        +String host
+        +int port
+        +String user
+        +String password
+        +String dbname
+    }
+
+    class Settings {
+        +PathsConfig paths
+        +MLConfig ml
+        +SnifferConfig sniffer
+        +AuditorConfig auditor
+        +APIConfig api
+        +DatabaseConfig database
+    }
+
+    Settings *-- PathsConfig : compone
+    Settings *-- MLConfig : compone
+    Settings *-- SnifferConfig : compone
+    Settings *-- AuditorConfig : compone
+    Settings *-- APIConfig : compone
+    Settings *-- DatabaseConfig : compone</textarea>
+    </section>
+    
+    <section class="diagram-card" id="diag-7">
+        <div class="diagram-header">
+            <div>
+                <span class="badge">Diagrama 7</span>
+                <h2>7. Diagrama de Clases Integral de Toda la Arquitectura</h2>
+                <p class="desc">El siguiente diagrama unifica la totalidad del sistema NIDS para IoT, mostrando la interacción completa entre la capa de red, el pipeline de Machine Learning, la capa de persistencia en PostgreSQL, los servicios de auditoría y los controladores web e...</p>
+            </div>
+            <div class="actions">
+                <a href="https://mermaid.live/edit#eyJjb2RlIjogImNsYXNzRGlhZ3JhbVxuICAgIGRpcmVjdGlvbiBUQlxuXG4gICAgJSUgQ29uZmlndXJhY2lvblxuICAgIGNsYXNzIFNldHRpbmdzIHtcbiAgICAgICAgK1BhdGhzQ29uZmlnIHBhdGhzXG4gICAgICAgICtNTENvbmZpZyBtbFxuICAgICAgICArU25pZmZlckNvbmZpZyBzbmlmZmVyXG4gICAgICAgICtBdWRpdG9yQ29uZmlnIGF1ZGl0b3JcbiAgICAgICAgK0FQSUNvbmZpZyBhcGlcbiAgICAgICAgK0RhdGFiYXNlQ29uZmlnIGRhdGFiYXNlXG4gICAgfVxuXG4gICAgJSUgUmVkIHkgQ2FwdHVyYVxuICAgIGNsYXNzIEZsb3dBZ2dyZWdhdG9yIHtcbiAgICAgICAgLURpY3R+Rmxvd0tleSwgRmxvd1JlY29yZH4gX2Zsb3dzXG4gICAgICAgICtwcm9jZXNzX3BhY2tldChwYWNrZXQpIHZvaWRcbiAgICAgICAgK2ZsdXNoX2V4cGlyZWQoKSBMaXN0fkZsb3dSZWNvcmR+XG4gICAgfVxuICAgIGNsYXNzIEZsb3dSZWNvcmQge1xuICAgICAgICArU3RyaW5nIHNyY19pcFxuICAgICAgICArU3RyaW5nIGRzdF9pcFxuICAgICAgICAraW50IGRzdF9wb3J0XG4gICAgICAgICt0b19mZWF0dXJlX3ZlY3RvcigpIExpc3R+ZmxvYXR+XG4gICAgfVxuXG4gICAgJSUgSW50ZWxpZ2VuY2lhIEFydGlmaWNpYWxcbiAgICBjbGFzcyBNTFByZWRpY3RvciB7XG4gICAgICAgICtQaXBlbGluZSBwaXBlbGluZVxuICAgICAgICArcHJlZGljdChmbG93OiBGbG93UmVjb3JkKSBUdXBsZX5TdHJpbmcsIGZsb2F0LCBpbnR+XG4gICAgfVxuICAgIGNsYXNzIE1MUGlwZWxpbmVCdW5kbGUge1xuICAgICAgICArSW5maW5pdHlSZXBsYWNlciBzdGVwMVxuICAgICAgICArTmFOSW1wdXRlciBzdGVwMlxuICAgICAgICArRmVhdHVyZVNjYWxlciBzdGVwM1xuICAgICAgICArUmFuZG9tRm9yZXN0Q2xhc3NpZmllciBzdGVwNFxuICAgIH1cblxuICAgICUlIFBlcnNpc3RlbmNpYVxuICAgIGNsYXNzIERhdGFiYXNlUmVwb3NpdG9yeSB7XG4gICAgICAgIDw8aW50ZXJmYWNlPj5cbiAgICAgICAgK2FkZF9pbmNpZGVudChyZWNvcmQ6IERpY3QpIGludFxuICAgICAgICArZ2V0X2luY2lkZW50cyhwYWdlLCBzaXplLCBmaWx0ZXIpIFR1cGxlXG4gICAgICAgICtnZXRfaW5jaWRlbnRfc3RhdHMoKSBEaWN0XG4gICAgICAgICthZGRfYXVkaXRfbG9nKGFjdGlvbiwgZGVzYykgdm9pZFxuICAgIH1cbiAgICBjbGFzcyBQb3N0Z3Jlc0RhdGFiYXNlIHtcbiAgICAgICAgLUNvbm5lY3Rpb24gY29ublxuICAgICAgICArYWRkX2luY2lkZW50KHJlY29yZDogRGljdCkgaW50XG4gICAgICAgICtnZXRfaW5jaWRlbnRfc3RhdHMoKSBEaWN0XG4gICAgfVxuICAgIGNsYXNzIFNRTGl0ZURhdGFiYXNlIHtcbiAgICAgICAgLVBhdGggZGJfcGF0aFxuICAgICAgICArYWRkX2luY2lkZW50KHJlY29yZDogRGljdCkgaW50XG4gICAgICAgICtnZXRfaW5jaWRlbnRfc3RhdHMoKSBEaWN0XG4gICAgfVxuXG4gICAgJSUgQXVkaXRvcmlhXG4gICAgY2xhc3MgUG9ydFNjYW5uZXIge1xuICAgICAgICArc2Nhbl9ob3N0KHRhcmdldCwgcG9ydHMpIERpY3RcbiAgICAgICAgK2NsYXNzaWZ5X3BvcnRfcmlzayhwb3J0KSBTdHJpbmdcbiAgICB9XG4gICAgY2xhc3MgU2VjdXJpdHlSZWNvbW1lbmRlciB7XG4gICAgICAgICtnZXRfcG9ydF9taXRpZ2F0aW9uKHBvcnQpIFN0cmluZ1xuICAgIH1cblxuICAgICUlIENhcGEgQVBJIHkgUHJlc2VudGFjaW9uXG4gICAgY2xhc3MgQWxlcnRXcml0ZXIge1xuICAgICAgICArYWRkX2Zsb3coZmxvdywgbGFiZWwsIGNvbmYsIHByZWQpIERpY3RcbiAgICB9XG4gICAgY2xhc3MgQ29ubmVjdGlvbk1hbmFnZXIge1xuICAgICAgICArYWN0aXZlX2Nvbm5lY3Rpb25zIExpc3RcbiAgICAgICAgK2Jyb2FkY2FzdChtZXNzYWdlOiBTdHJpbmcpIHZvaWRcbiAgICB9XG4gICAgY2xhc3MgQXV0aFNlcnZpY2Uge1xuICAgICAgICArY3JlYXRlX3Rva2VuKHVzZXJfaWQsIHVzZXJuYW1lLCByb2xlKSBTdHJpbmdcbiAgICAgICAgK3ZlcmlmeV9wYXNzd29yZChwbGFpbiwgaGFzaGVkKSBib29sZWFuXG4gICAgfVxuICAgIGNsYXNzIEZhc3RBUElDb250cm9sbGVycyB7XG4gICAgICAgIDw8UkVTVCAvIFdlYlNvY2tldHM+PlxuICAgICAgICArZ2V0X3N0YXR1cygpIFN0YXR1c1Jlc3BvbnNlXG4gICAgICAgICtnZXRfaW5jaWRlbnRzKCkgSW5jaWRlbnRMaXN0UmVzcG9uc2VcbiAgICAgICAgK2V4cG9ydF9pbmNpZGVudHMoKSBGaWxlUmVzcG9uc2VcbiAgICAgICAgK3J1bl9zY2FuKCkgU2NhblJlc3BvbnNlXG4gICAgICAgICtzdGFydF9zbmlmZmVyKCkgU25pZmZlckNvbW1hbmRSZXNwb25zZVxuICAgICAgICArd2Vic29ja2V0X2FsZXJ0cyh3czogV2ViU29ja2V0KSB2b2lkXG4gICAgICAgICt3ZWJzb2NrZXRfdGVsZW1ldHJ5KHdzOiBXZWJTb2NrZXQpIHZvaWRcbiAgICB9XG5cbiAgICAlJSBSZWxhY2lvbmVzIEFycXVpdGVjdG9uaWNhc1xuICAgIEZsb3dBZ2dyZWdhdG9yICotLSBGbG93UmVjb3JkIDogZ2VuZXJhIHkgZ2VzdGlvbmFcbiAgICBGbG93QWdncmVnYXRvciAuLj4gU2V0dGluZ3MgOiBjb25zdWx0YSB0aW1lb3V0c1xuICAgIE1MUHJlZGljdG9yICotLSBNTFBpcGVsaW5lQnVuZGxlIDogZWplY3V0YSBpbmZlcmVuY2lhXG4gICAgTUxQcmVkaWN0b3IgLi4+IEZsb3dSZWNvcmQgOiBjbGFzaWZpY2FcbiAgICBBbGVydFdyaXRlciAuLj4gTUxQcmVkaWN0b3IgOiByZWNpYmUgZGlhZ25vc3RpY29cbiAgICBBbGVydFdyaXRlciAuLj4gRmxvd1JlY29yZCA6IGVtcGFxdWV0YSBpbmNpZGVudGVcbiAgICBBbGVydFdyaXRlciAtLT4gRGF0YWJhc2VSZXBvc2l0b3J5IDogcGVyc2lzdGUgaW5jaWRlbnRlXG4gICAgRGF0YWJhc2VSZXBvc2l0b3J5IDx8Li4gUG9zdGdyZXNEYXRhYmFzZSA6IGltcGxlbWVudGEgKHByaW1hcmlvKVxuICAgIERhdGFiYXNlUmVwb3NpdG9yeSA8fC4uIFNRTGl0ZURhdGFiYXNlIDogaW1wbGVtZW50YSAoZmFsbGJhY2spXG4gICAgRmFzdEFQSUNvbnRyb2xsZXJzIC0tPiBEYXRhYmFzZVJlcG9zaXRvcnkgOiBjb25zdWx0YSBkYXRvc1xuICAgIEZhc3RBUElDb250cm9sbGVycyAtLT4gQ29ubmVjdGlvbk1hbmFnZXIgOiBkaWZ1bmRlIGFsZXJ0YXMgeSB0ZWxlbWV0cmlhXG4gICAgRmFzdEFQSUNvbnRyb2xsZXJzIC0tPiBQb3J0U2Nhbm5lciA6IGVqZWN1dGEgZXNjYW5lbyBiYWpvIGRlbWFuZGFcbiAgICBQb3J0U2Nhbm5lciAuLj4gU2VjdXJpdHlSZWNvbW1lbmRlciA6IGVucmlxdWVjZSBkaWFnbm9zdGljb1xuICAgIEZhc3RBUElDb250cm9sbGVycyAuLj4gQXV0aFNlcnZpY2UgOiBhdXRlbnRpY2EgYW5hbGlzdGFzXG4gICAgRmFzdEFQSUNvbnRyb2xsZXJzIC4uPiBGbG93QWdncmVnYXRvciA6IG1vbml0b3JlYSBjb250ZW8iLCAibWVybWFpZCI6IHsidGhlbWUiOiAiZGVmYXVsdCJ9fQ==" target="_blank" class="btn btn-primary" title="Editar y descargar en PNG/SVG en Mermaid Live">Abrir en Mermaid Live</a>
+                <button onclick="copyCode('code-7')" class="btn btn-secondary" title="Copiar codigo fuente UML">Copiar Codigo</button>
+            </div>
+        </div>
+        <div class="diagram-render">
+            <div class="mermaid">
+classDiagram
+    direction TB
+
+    %% Configuracion
+    class Settings {
+        +PathsConfig paths
+        +MLConfig ml
+        +SnifferConfig sniffer
+        +AuditorConfig auditor
+        +APIConfig api
+        +DatabaseConfig database
+    }
+
+    %% Red y Captura
+    class FlowAggregator {
+        -Dict~FlowKey, FlowRecord~ _flows
+        +process_packet(packet) void
+        +flush_expired() List~FlowRecord~
+    }
+    class FlowRecord {
+        +String src_ip
+        +String dst_ip
+        +int dst_port
+        +to_feature_vector() List~float~
+    }
+
+    %% Inteligencia Artificial
+    class MLPredictor {
+        +Pipeline pipeline
+        +predict(flow: FlowRecord) Tuple~String, float, int~
+    }
+    class MLPipelineBundle {
+        +InfinityReplacer step1
+        +NaNImputer step2
+        +FeatureScaler step3
+        +RandomForestClassifier step4
+    }
+
+    %% Persistencia
+    class DatabaseRepository {
+        <<interface>>
+        +add_incident(record: Dict) int
+        +get_incidents(page, size, filter) Tuple
+        +get_incident_stats() Dict
+        +add_audit_log(action, desc) void
+    }
+    class PostgresDatabase {
+        -Connection conn
+        +add_incident(record: Dict) int
+        +get_incident_stats() Dict
+    }
+    class SQLiteDatabase {
+        -Path db_path
+        +add_incident(record: Dict) int
+        +get_incident_stats() Dict
+    }
+
+    %% Auditoria
+    class PortScanner {
+        +scan_host(target, ports) Dict
+        +classify_port_risk(port) String
+    }
+    class SecurityRecommender {
+        +get_port_mitigation(port) String
+    }
+
+    %% Capa API y Presentacion
+    class AlertWriter {
+        +add_flow(flow, label, conf, pred) Dict
+    }
+    class ConnectionManager {
+        +active_connections List
+        +broadcast(message: String) void
+    }
+    class AuthService {
+        +create_token(user_id, username, role) String
+        +verify_password(plain, hashed) boolean
+    }
+    class FastAPIControllers {
+        <<REST / WebSockets>>
+        +get_status() StatusResponse
+        +get_incidents() IncidentListResponse
+        +export_incidents() FileResponse
+        +run_scan() ScanResponse
+        +start_sniffer() SnifferCommandResponse
+        +websocket_alerts(ws: WebSocket) void
+        +websocket_telemetry(ws: WebSocket) void
+    }
+
+    %% Relaciones Arquitectonicas
+    FlowAggregator *-- FlowRecord : genera y gestiona
+    FlowAggregator ..> Settings : consulta timeouts
+    MLPredictor *-- MLPipelineBundle : ejecuta inferencia
+    MLPredictor ..> FlowRecord : clasifica
+    AlertWriter ..> MLPredictor : recibe diagnostico
+    AlertWriter ..> FlowRecord : empaqueta incidente
+    AlertWriter --> DatabaseRepository : persiste incidente
+    DatabaseRepository <|.. PostgresDatabase : implementa (primario)
+    DatabaseRepository <|.. SQLiteDatabase : implementa (fallback)
+    FastAPIControllers --> DatabaseRepository : consulta datos
+    FastAPIControllers --> ConnectionManager : difunde alertas y telemetria
+    FastAPIControllers --> PortScanner : ejecuta escaneo bajo demanda
+    PortScanner ..> SecurityRecommender : enriquece diagnostico
+    FastAPIControllers ..> AuthService : autentica analistas
+    FastAPIControllers ..> FlowAggregator : monitorea conteo
+            </div>
+        </div>
+        <textarea id="code-7" class="hidden-code" readonly>classDiagram
+    direction TB
+
+    %% Configuracion
+    class Settings {
+        +PathsConfig paths
+        +MLConfig ml
+        +SnifferConfig sniffer
+        +AuditorConfig auditor
+        +APIConfig api
+        +DatabaseConfig database
+    }
+
+    %% Red y Captura
+    class FlowAggregator {
+        -Dict~FlowKey, FlowRecord~ _flows
+        +process_packet(packet) void
+        +flush_expired() List~FlowRecord~
+    }
+    class FlowRecord {
+        +String src_ip
+        +String dst_ip
+        +int dst_port
+        +to_feature_vector() List~float~
+    }
+
+    %% Inteligencia Artificial
+    class MLPredictor {
+        +Pipeline pipeline
+        +predict(flow: FlowRecord) Tuple~String, float, int~
+    }
+    class MLPipelineBundle {
+        +InfinityReplacer step1
+        +NaNImputer step2
+        +FeatureScaler step3
+        +RandomForestClassifier step4
+    }
+
+    %% Persistencia
+    class DatabaseRepository {
+        &lt;&lt;interface&gt;&gt;
+        +add_incident(record: Dict) int
+        +get_incidents(page, size, filter) Tuple
+        +get_incident_stats() Dict
+        +add_audit_log(action, desc) void
+    }
+    class PostgresDatabase {
+        -Connection conn
+        +add_incident(record: Dict) int
+        +get_incident_stats() Dict
+    }
+    class SQLiteDatabase {
+        -Path db_path
+        +add_incident(record: Dict) int
+        +get_incident_stats() Dict
+    }
+
+    %% Auditoria
+    class PortScanner {
+        +scan_host(target, ports) Dict
+        +classify_port_risk(port) String
+    }
+    class SecurityRecommender {
+        +get_port_mitigation(port) String
+    }
+
+    %% Capa API y Presentacion
+    class AlertWriter {
+        +add_flow(flow, label, conf, pred) Dict
+    }
+    class ConnectionManager {
+        +active_connections List
+        +broadcast(message: String) void
+    }
+    class AuthService {
+        +create_token(user_id, username, role) String
+        +verify_password(plain, hashed) boolean
+    }
+    class FastAPIControllers {
+        &lt;&lt;REST / WebSockets&gt;&gt;
+        +get_status() StatusResponse
+        +get_incidents() IncidentListResponse
+        +export_incidents() FileResponse
+        +run_scan() ScanResponse
+        +start_sniffer() SnifferCommandResponse
+        +websocket_alerts(ws: WebSocket) void
+        +websocket_telemetry(ws: WebSocket) void
+    }
+
+    %% Relaciones Arquitectonicas
+    FlowAggregator *-- FlowRecord : genera y gestiona
+    FlowAggregator ..&gt; Settings : consulta timeouts
+    MLPredictor *-- MLPipelineBundle : ejecuta inferencia
+    MLPredictor ..&gt; FlowRecord : clasifica
+    AlertWriter ..&gt; MLPredictor : recibe diagnostico
+    AlertWriter ..&gt; FlowRecord : empaqueta incidente
+    AlertWriter --&gt; DatabaseRepository : persiste incidente
+    DatabaseRepository &lt;|.. PostgresDatabase : implementa (primario)
+    DatabaseRepository &lt;|.. SQLiteDatabase : implementa (fallback)
+    FastAPIControllers --&gt; DatabaseRepository : consulta datos
+    FastAPIControllers --&gt; ConnectionManager : difunde alertas y telemetria
+    FastAPIControllers --&gt; PortScanner : ejecuta escaneo bajo demanda
+    PortScanner ..&gt; SecurityRecommender : enriquece diagnostico
+    FastAPIControllers ..&gt; AuthService : autentica analistas
+    FastAPIControllers ..&gt; FlowAggregator : monitorea conteo</textarea>
+    </section>
+    
+
+    <div id="toast" class="toast">Codigo copiado al portapapeles</div>
+
+    <script>
+        mermaid.initialize({
+            startOnLoad: true,
+            theme: 'default',
+            securityLevel: 'loose',
+            flowchart: { useMaxWidth: false },
+            themeVariables: {
+                fontFamily: 'Segoe UI, Roboto, Helvetica, Arial, sans-serif',
+                primaryColor: '#EFF6FF',
+                primaryBorderColor: '#3B82F6',
+                primaryTextColor: '#0F172A',
+                lineColor: '#2563EB',
+                fontSize: '13px'
+            }
+        });
+
+        function copyCode(id) {
+            const el = document.getElementById(id);
+            if (!el) return;
+            navigator.clipboard.writeText(el.value).then(() => {
+                const toast = document.getElementById('toast');
+                toast.style.display = 'block';
+                setTimeout(() => { toast.style.display = 'none'; }, 2500);
+            });
+        }
+    </script>
+</body>
+</html>

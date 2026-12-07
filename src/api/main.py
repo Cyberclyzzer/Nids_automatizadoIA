@@ -298,21 +298,21 @@ async def get_stats():
 
 @app.post("/api/scan", response_model=ScanResponse)
 async def run_scan(request: ScanRequest):
-    """Ejecuta un escaneo nmap bajo demanda.
+    """Ejecuta un escaneo de puertos bajo demanda (escaner nativo Python/socket).
 
-    Devuelve HTTP 503 si nmap no está disponible.
+    No requiere Nmap. Usa conexiones TCP concurrentes con ThreadPoolExecutor.
     """
     try:
-        from src.auditor.scanner import PortScanner, NmapNotAvailableError
+        from src.auditor.scanner import PortScanner
     except ImportError:
         raise HTTPException(
             status_code=503,
-            detail="Módulo auditor no disponible"
+            detail="Modulo auditor no disponible"
         )
 
     try:
         scanner = PortScanner()
-    except NmapNotAvailableError as e:
+    except Exception as e:
         raise HTTPException(status_code=503, detail=str(e))
 
     try:
@@ -325,6 +325,15 @@ async def run_scan(request: ScanRequest):
         else:
             result = await loop.run_in_executor(
                 None, scanner.scan_host, request.target, request.ports
+            )
+
+        # Si el resultado trae error interno (host no resolvible, etc.)
+        if result.get("status") == "error":
+            return ScanResponse(
+                target=request.target,
+                status="error",
+                error=result.get("error", "Error desconocido en el escaneo"),
+                hosts=[],
             )
 
         # Convertir a modelos Pydantic
